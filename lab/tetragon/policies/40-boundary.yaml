@@ -1,0 +1,60 @@
+# PYRE — boundary attempts the kernel turns away before the hooks in 20-files and 30-escape
+# can see them. Containers only.
+#
+#   do_sys_openat2    every open variant (open, openat, openat2, creat) enters here with the path
+#                     as the caller wrote it — before the lookup. Recorded whatever the result:
+#                     a read-only /proc/sys, or a docker.sock that does not exist, fails at open
+#                     and never reaches security_file_permission. The match is on the string, so
+#                     a relative path or a symlink is not seen here.
+#   __seccomp_filter  returns -1 when the seccomp profile refuses a system call. The system call
+#                     itself never runs then (unshare, mount, ... under Docker's default profile),
+#                     so the sys_* kprobes in 30-escape stay silent. Argument 0 is the system call
+#                     number; the normalizer names it and keeps only escape-related ones.
+#                     This probe runs on every system call of a container process.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: pyre-boundary
+spec:
+  kprobes:
+    - call: do_sys_openat2
+      syscall: false
+      args:
+        - index: 1
+          type: string
+      selectors:
+        - matchNamespaces: &containers
+            - namespace: Mnt
+              operator: NotIn
+              values: ["host_ns"]
+          matchArgs:
+            - index: 1
+              operator: Prefix
+              values:
+                - /var/run/docker.sock
+                - /run/docker.sock
+                - /proc/sys/kernel/core_pattern
+                - /proc/sysrq-trigger
+                - /proc/1/root
+        - matchNamespaces: *containers
+          matchArgs:
+            - index: 1
+              operator: Postfix
+              values:
+                - /release_agent
+                - /docker.sock
+    - call: __seccomp_filter
+      syscall: false
+      return: true
+      args:
+        - index: 0
+          type: int
+      returnArg:
+        index: 0
+        type: int
+      selectors:
+        - matchNamespaces: *containers
+          matchReturnArgs:
+            - index: 0
+              operator: Equal
+              values: ["-1"]

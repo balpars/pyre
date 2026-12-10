@@ -1,0 +1,46 @@
+# PYRE — network connection attempts.
+# security_socket_connect runs BEFORE the route lookup: attempts to unroutable
+# addresses are seen too. tcp_connect catches the real SYN, sendmsg catches UDP
+# (non-DNS). Only container network namespaces (not host_ns) are watched.
+# sendmsg is limited to IPv4/IPv6 sockets: Docker's own netlink traffic inside every container's
+# network namespace (iptables for the embedded DNS) was ~37% of the export and is never used.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: pyre-connect
+spec:
+  kprobes:
+    - call: security_socket_connect
+      syscall: false
+      args:
+        - index: 1
+          type: sockaddr
+      selectors:
+        - matchNamespaces:
+            - namespace: Net
+              operator: NotIn
+              values: ["host_ns"]
+    - call: tcp_connect
+      syscall: false
+      args:
+        - index: 0
+          type: sock
+      selectors:
+        - matchNamespaces:
+            - namespace: Net
+              operator: NotIn
+              values: ["host_ns"]
+    - call: security_socket_sendmsg
+      syscall: false
+      args:
+        - index: 0
+          type: socket
+      selectors:
+        - matchNamespaces:
+            - namespace: Net
+              operator: NotIn
+              values: ["host_ns"]
+          matchArgs:
+            - index: 0
+              operator: Family
+              values: ["AF_INET", "AF_INET6"]

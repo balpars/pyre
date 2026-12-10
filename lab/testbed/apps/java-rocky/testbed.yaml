@@ -1,0 +1,18 @@
+id: tb-java-rocky
+title: JDK HTTP server on Rocky Linux 9
+base: rockylinux/rockylinux:9
+stack: [openjdk 17, com.sun.net.httpserver]
+package_managers: [dnf]
+target:
+  port: 8080
+  protocol: http
+  readiness: {kind: http, path: /health, expect_status: [200], timeout_s: 300}
+  service_binaries: [java]
+  canaries:
+    - {name: fs_root, path: /pyre-canary/canary.txt}
+    - {name: app_data, path: /app/data/secret.txt}
+  benign_requests:
+    - {method: GET, path: /}
+smoke:
+  - {path: /, status: [200], contains: '"variant":"{variant}"'}
+  - {path: /health, status: [200], contains: ok}

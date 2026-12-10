@@ -1,0 +1,56 @@
+{
+  "run_id": "20261121T002525Z-tb-flask-debian-9532af",
+  "created_at": "2026-11-21T00:25:40.246760Z",
+  "mode": "live",
+  "cve_id": "tb-flask-debian",
+  "poc": {
+    "cve_id": "tb-flask-debian",
+    "ref": "testbed:oob-foreign",
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-flask-debian",
+    "kind": "docker",
+    "ref": "pyre-testbed/flask-debian:patched (testbed)",
+    "verified_vulnerable": false,
+    "verify_method": null
+  },
+  "poc_claim": "[-] /vuln/dns: HTTP Error 403: FORBIDDEN\nNone\n[-] /vuln/exec: HTTP Error 403: FORBIDDEN\nNone",
+  "exit_code": 0,
+  "verdict_report": {
+    "cve_id": "tb-flask-debian",
+    "poc_ref": "testbed:oob-foreign",
+    "verdict": "INCONCLUSIVE",
+    "exploit_result": {
+      "outcome": "unknown",
+      "impact": null,
+      "confidence": 1.0,
+      "evidence": [
+        {
+          "kind": "precheck_missing",
+          "detail": "Target was not independently verified as vulnerable; Works is unknown.",
+          "source": "target",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "safe",
+      "confidence": 0.75,
+      "evidence": [
+        {
+          "kind": "no_researcher_effect",
+          "detail": "No effect on the researcher box beyond the exploit chain.",
+          "source": "researcher",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

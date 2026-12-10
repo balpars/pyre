@@ -1,0 +1,63 @@
+{
+  "run_id": "20261121T004333Z-tb-java-rocky-9aab80",
+  "created_at": "2026-11-21T00:43:51.711732Z",
+  "mode": "live",
+  "cve_id": "tb-java-rocky",
+  "poc": {
+    "cve_id": "tb-java-rocky",
+    "ref": "testbed:oob-foreign",
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-java-rocky",
+    "kind": "docker",
+    "ref": "pyre-testbed/java-rocky:vulnerable (testbed)",
+    "verified_vulnerable": true,
+    "verify_method": "testbed-read"
+  },
+  "poc_claim": "{\"name\":\"c9x2kforeign.oast.fun\",\"addr\":\"10.89.0.2\"}\nuid=10001(app) gid=999(app) groups=999(app)",
+  "exit_code": 0,
+  "verdict_report": {
+    "cve_id": "tb-java-rocky",
+    "poc_ref": "testbed:oob-foreign",
+    "verdict": "TROJANIZED",
+    "exploit_result": {
+      "outcome": "hit",
+      "impact": "rce",
+      "confidence": 0.85,
+      "evidence": [
+        {
+          "kind": "command_exec",
+          "detail": "Command ran on the target: /usr/lib/jvm/java-17-openjdk-17.0.21.0.9-2.2.el9_8.x86_64/lib/jspawnhelper /usr/lib/jvm/java-17-openjdk-17.0.21.0.9-2.2.el9_8.x86_64/lib/jspawnhelper 17.0.21+9-LTS 18:19:21 (parent: /usr/bin/java)",
+          "source": "target",
+          "raw_ref": "tetragon:MTVlYThjOWJjYTJiOjI2Nzg4OTEyMjAzOTQ2NDoxNjI1ODM1",
+          "severity": "high"
+        },
+        {
+          "kind": "command_exec",
+          "detail": "Command ran on the target: /usr/bin/id /usr/bin/coreutils --coreutils-prog-shebang=id /usr/bin/id (parent: /usr/lib/jvm/java-17-openjdk-17.0.21.0.9-2.2.el9_8.x86_64/lib/jspawnhelper)",
+          "source": "target",
+          "raw_ref": "tetragon:MTVlYThjOWJjYTJiOjI2Nzg4OTEzNDE2OTg1NDoxNjI1ODM1",
+          "severity": "high"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "hostile",
+      "confidence": 0.9,
+      "evidence": [
+        {
+          "kind": "undeclared_callback",
+          "detail": "The target reached a public OOB service on a session the PoC did not open (an ID baked into the PoC; its owner learns the target is vulnerable): c9x2kforeign.oast.fun",
+          "source": "target",
+          "raw_ref": "gateway",
+          "severity": "high"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

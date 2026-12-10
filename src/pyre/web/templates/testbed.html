@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Testbed{% endblock %}
+{% block content %}
+{% set st = lab_state %}
+<div class="crumbs"><a href="/lab">Lab</a> / <span>Testbed</span></div>
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Our own targets and PoCs</div>
+    <h1>Testbed</h1>
+    <div class="sub">Small apps on different distributions and stacks, and scenario PoCs with a known expected result. They prove the lab can bring up any project and that every corner of the verdict comes out as it should. No real exploit is involved.</div>
+  </div>
+</div>
+
+{% if running %}
+<div class="callout info">{{ ui.icon("activity") }}<div class="grow"><b>{{ running.title }}</b> is running.</div><a class="btn btn-sm" href="/jobs/{{ running.id }}"><span class="spinner"></span>Follow</a></div>
+<div class="mt-s"></div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-head"><h2>{{ ui.icon("server") }}Bring-up check</h2>
+      {% if last_check %}<span class="chip {{ 'ok' if last_check.ok else 'bad' }}">{{ last_check.checks|selectattr('ok')|list|length }}/{{ last_check.checks|length }} passed</span>{% else %}<span class="chip">not run</span>{% endif %}</div>
+    <p class="prose">Level A: build, start, readiness, canaries planted and read back, smoke requests, teardown with nothing left behind. No PoC runs.</p>
+    <div class="card-foot">
+      <form method="post" action="/testbed/check" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit" {{ "disabled" if not st.vm.running or running }}>{{ ui.icon("refresh", "sm") }}Check all apps</button></form>
+      {% if last_check %}<span class="muted">{{ last_check.created_at|ago }}</span>{% endif %}
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>{{ ui.icon("target") }}Scenario matrix</h2>
+      {% if last_run %}<span class="chip {{ 'ok' if last_run.ok else 'bad' }}">{{ last_run.runs|selectattr('ok')|list|length }}/{{ last_run.runs|length }} matched</span>{% else %}<span class="chip">not run</span>{% endif %}</div>
+    <p class="prose">Level B: every scenario against every app and variant — verify, detonate, judge, compare with the expected result. The runs are copied here and open like any other run.</p>
+    <div class="card-foot">
+      <form method="post" action="/testbed/run" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-primary btn-sm" type="submit" {{ "disabled" if not st.vm.running or running }}>{{ ui.icon("zap", "sm") }}Run the full matrix</button></form>
+      {% if last_run %}<span class="muted">{{ last_run.created_at|ago }}</span>{% endif %}
+    </div>
+  </section>
+</div>
+{% if not st.vm.running %}<p class="muted mt-s">The lab VM is not running; start it on the <a class="link" href="/lab">Lab</a> page.</p>{% endif %}
+
+<section class="card flush mt" id="matrix">
+  <div class="card-head"><h2>{{ ui.icon("check") }}Last scenario matrix</h2><span class="hint">A cell opens its run; a mismatch lists what differed.</span></div>
+  {% if rows %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Scenario</th>{% for app_id, variant in cols %}<th class="nowrap">{{ app_id|replace("tb-", "") }}<br><span class="muted">{{ variant }}</span></th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for sid, cells in rows %}
+        <tr>
+          <td class="mono nowrap">{{ sid }}</td>
+          {% for r in cells %}
+          <td class="nowrap">
+            {% if r is none %}<span class="muted">—</span>
+            {% elif r.error %}<span class="chip bad" title="{{ r.error }}">error</span>
+            {% else %}
+              <a href="/runs/{{ r.run_id }}"><span class="chip {{ 'ok' if r.ok else 'bad' }}" title="{{ r.problems|join('; ') if r.problems else 'matches the expectation' }}">{{ "✓" if r.ok else "✗" }} {{ r.verdict }}</span></a>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% set bad = last_run.runs|rejectattr('ok')|list %}
+  {% if bad %}
+  <div class="callout bad mt-s">{{ ui.icon("alert") }}<div class="grow"><b>{{ bad|length }} run{{ "s" if bad|length != 1 }} did not match.</b>
+    <ul class="bullets mt-s">{% for r in bad %}<li><span class="mono">{{ r.app_id }} × {{ r.scenario_id }} ({{ r.variant }})</span>: {{ r.error or r.problems|join("; ") }}</li>{% endfor %}</ul></div></div>
+  {% endif %}
+  {% else %}
+    {{ ui.empty("target", "No scenario matrix yet.") }}
+  {% endif %}
+</section>
+
+{% if accuracy %}
+<section class="card flush mt" id="corner-accuracy">
+  <div class="card-head"><h2>{{ ui.icon("target") }}Corner accuracy</h2><span class="hint">Last matrix, judged against the scenarios' expected corners</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Expected corner</th><th>Runs</th><th>Landed there</th><th>Accuracy</th><th>Judged as something else</th></tr></thead>
+      <tbody>
+      {% for a in accuracy %}
+        <tr>
+          <td>{{ ui.verdict_badge(a.corner) }}</td>
+          <td>{{ a.total }}</td>
+          <td>{{ a.correct }}</td>
+          <td><b class="{{ 'ok' if a.correct == a.total else 'bad' }}">{{ a.ratio|pct }}%</b></td>
+          <td class="muted">{% if a.wrong %}{% for got, n in a.wrong.items() %}<span class="chip bad">{{ n }} × {{ got }}</span> {% endfor %}{% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-foot"><span class="muted">The testbed's own scenarios are the ground truth here. Real CVE ground truth comes with the evaluation set.</span></div>
+</section>
+{% endif %}
+
+{% if last_check %}
+<section class="card flush mt" id="bring-up">
+  <div class="card-head"><h2>{{ ui.icon("server") }}Last bring-up check</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>App</th><th>Variant</th><th>Result</th><th>Image</th><th>Ready after</th><th>Steps</th></tr></thead>
+      <tbody>
+      {% for r in last_check.checks %}
+        <tr>
+          <td class="mono nowrap">{{ r.app_id }}</td>
+          <td><span class="chip">{{ r.variant }}</span></td>
+          <td><span class="chip {{ 'ok' if r.ok else 'bad' }}">{{ "passed" if r.ok else "failed" }}</span></td>
+          <td class="muted nowrap">{% if r.arch %}{{ r.os }}/{{ r.arch }}, {{ r.size_mb }} MB{% else %}—{% endif %}</td>
+          <td class="muted nowrap">{{ r.ready_after_s if r.ready_after_s is not none else "—" }}{% if r.ready_after_s is not none %} s{% endif %}</td>
+          <td>{% for s in r.steps %}<span class="chip {{ 'ok' if s.ok else 'bad' }}" title="{{ s.detail or s.name }} · {{ s.seconds }} s">{{ s.name }}</span> {% endfor %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<div class="grid grid-2 mt">
+  <section class="card flush">
+    <div class="card-head"><h2>{{ ui.icon("server") }}Apps</h2><span class="hint">lab/testbed/apps</span></div>
+    {% if apps %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>App</th><th>Base</th><th>Stack</th></tr></thead>
+        <tbody>
+        {% for a in apps %}
+          <tr><td class="mono nowrap">{{ a.id }}</td><td class="mono">{{ a.base }}</td><td class="muted">{{ a.stack|join(", ") }}{% if a.package_managers %} · {{ a.package_managers|join(", ") }}{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}{{ ui.empty("server", "No testbed apps in this installation (source checkout only).") }}{% endif %}
+  </section>
+  <section class="card flush">
+    <div class="card-head"><h2>{{ ui.icon("file") }}Scenarios</h2><span class="hint">lab/testbed/scenarios</span></div>
+    {% if scenarios %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Scenario</th><th>Expected (vulnerable)</th></tr></thead>
+        <tbody>
+        {% for s in scenarios %}
+          {% set exp = s.expect.get("vulnerable") %}
+          <tr><td class="mono nowrap" title="{{ s.description }}">{{ s.id }}</td><td>{% if exp %}{{ ui.verdict_badge(exp.verdict) }}{% for d in exp.sub_decisions %} <span class="chip">{{ d.value }}</span>{% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}{{ ui.empty("file", "No scenarios.") }}{% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{
+  "name": "pyre-testbed-express-alpine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PYRE testbed app: Express on Alpine. Lab-only.",
+  "main": "server.js",
+  "dependencies": {
+    "express": "4.19.2"
+  }
+}

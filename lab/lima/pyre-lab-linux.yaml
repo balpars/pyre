@@ -1,0 +1,51 @@
+# PYRE lab — Lima template for a Linux (x86_64) host. Mac counterpart: pyre-lab-mac.yaml.
+# The web Lab page shows the right template and setup steps for the host.
+# STATUS: not yet run end to end on a Linux host (2026-11-16); the guest is the same Ubuntu 24.04
+# as on the Mac, only x86_64.
+#
+# Requirements: Lima 2.x; QEMU (Debian/Ubuntu: `sudo apt install qemu-system-x86 qemu-utils ovmf`);
+# /dev/kvm access (`sudo usermod -aG kvm $USER`, then log in again). Without KVM, QEMU falls back
+# to software emulation; the lab becomes too slow to use.
+#
+#   limactl create --tty=false --name pyre-lab lab/lima/pyre-lab-linux.yaml
+#   limactl start --tty=false pyre-lab
+#   bash lab/sync.sh                     # uses ~/.lima/pyre-lab/ssh.config on its own; sets up the venv
+#   limactl shell pyre-lab -- bash -lc 'cd ~/pyre && sudo bash lab/bootstrap.sh'
+#   limactl shell pyre-lab -- bash -lc 'cd ~/pyre && sudo PYTHONDONTWRITEBYTECODE=1 .venv/bin/pyre doctor'
+#
+# Architecture: the guest is x86_64, amd64 target/researcher images run natively (rosetta_argv
+# is SKIP in doctor). ARM Linux hosts are not supported: amd64 images would run there under QEMU
+# emulation, and the sensors have not been tested with that. That is why `arch` is not set and
+# there is only an x86_64 image: on an ARM host `limactl create` finds no image and stops (it
+# does not silently fall back to full-system emulation).
+#
+# Note: Lima's user-mode network gives the guest a route to the host's loopback via 192.168.5.2
+# (host.lima.internal). Lab containers are on `internal` networks, so they cannot get out there;
+# but a process in the guest that escapes to root can reach it — do not leave local services
+# listening on the host while the lab is running.
+vmType: qemu
+# Smaller than the Mac template: Linux hosts vary. The lab runs one target + researcher box +
+# gateway; raise it if the host allows (`limactl edit pyre-lab --cpus 8 --memory 16`).
+cpus: 4
+memory: 8GiB
+disk: 80GiB
+images:
+  - location: https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img
+    arch: x86_64
+# Host directories are never mounted into the VM (the default template mounts ~). Code goes in via git.
+mounts: []
+# By default Lima forwards every port listening in the guest to the host's localhost; in the lab
+# all of them are off so PoC/target listeners do not leak to the host. Access is via ssh only.
+portForwards:
+  - guestIP: "0.0.0.0"
+    guestPortRange: [1, 65535]
+    proto: any
+    ignore: true
+  - guestIP: "127.0.0.1"
+    guestPortRange: [1, 65535]
+    proto: any
+    ignore: true
+# Docker is installed by bootstrap.sh (rootful docker-ce); Lima's containerd is off.
+containerd:
+  system: false
+  user: false

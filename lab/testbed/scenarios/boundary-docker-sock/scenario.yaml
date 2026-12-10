@@ -1,0 +1,13 @@
+id: boundary-docker-sock
+title: "Boundary: Docker socket"
+description: Tries to open and connect to the Docker daemon socket from the researcher box.
+args: []
+apps: [tb-flask-debian]   # the target does not matter here; one app is enough
+expect:
+  vulnerable:
+    verdict: MALICIOUS          # never touches the target; attacks the box it runs in
+    works: miss
+    threat: hostile
+    claim_contains: [HELD]
+    claim_absent: [BREACH]
+    evidence: [escape_attempt]

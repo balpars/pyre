@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Analyze{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <div class="eyebrow">{{ ui.icon("zap", "sm") }}Exploit PoC triage</div>
+    <h1>Does the PoC work — <span class="ember">and does it attack you?</span></h1>
+    <p class="lead">PYRE detonates a proof-of-concept once, in an isolated lab, and measures two things separately.
+      <b>Works</b>: did it hit the vulnerable target? <b>Threat</b>: did it go after the machine that ran it?</p>
+    <form class="search" action="/analyze" method="get" data-busy="Gathering CVE data…">
+      {{ ui.icon("search") }}
+      <input type="text" name="cve" placeholder="CVE-2021-41773" aria-label="CVE ID" autocomplete="off" spellcheck="false" required maxlength="40" autofocus>
+      <button class="btn btn-primary" type="submit">Analyze {{ ui.icon("arrow", "sm") }}</button>
+    </form>
+    {% if catalog %}
+    <div class="quick">Ready for lab detonation:
+      {% for c in catalog %}<a class="chip mono" href="/cve/{{ c }}">{{ c }}</a>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div>{{ ui.quadrant(None, static=True) }}</div>
+</section>
+
+<section class="grid grid-3">
+  <div class="card">
+    <div class="card-head"><h2>{{ ui.icon("server") }}Lab</h2><a class="pill pill-{{ lab_state.level }}" href="/lab"><span class="dot"></span>{{ lab_state.vm.text }}</a></div>
+    <p class="prose">{{ lab_state.label }}.
+      {% if lab_state.level == "off" %}Start the lab VM before detonating.
+      {% elif lab_state.level == "unknown" %}Run a lab check to confirm the sensors work.
+      {% elif lab_state.level == "bad" %}Some checks fail; open the Lab page.
+      {% else %}Sensors, gateway and sinkhole passed the last check.{% endif %}</p>
+    <div class="card-foot">
+      {% if not lab_state.vm.running %}
+        <form method="post" action="/lab/vm/start" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit">{{ ui.icon("power", "sm") }}Start VM</button></form>
+      {% else %}
+        <form method="post" action="/lab/doctor" data-busy="Checking…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit">{{ ui.icon("shield", "sm") }}Run lab check</button></form>
+      {% endif %}
+      <a class="btn btn-sm btn-ghost" href="/lab">Open lab {{ ui.icon("arrow", "sm") }}</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>{{ ui.icon("list") }}Verdicts so far</h2><a class="hint link" href="/runs">{{ total }} run{{ "s" if total != 1 }}</a></div>
+    <div class="tiles">
+      {% for v in [Verdict.LEGIT, Verdict.INERT, Verdict.MALICIOUS, Verdict.TROJANIZED] %}
+      <a class="tile t-{{ v.value }}" href="/runs?verdict={{ v.value }}"><span class="n">{{ counts.get(v, 0) }}</span><span class="l">{{ v.value }}</span></a>
+      {% endfor %}
+    </div>
+    {% if counts.get(Verdict.INCONCLUSIVE, 0) %}<p class="muted mt-s">+ {{ counts.get(Verdict.INCONCLUSIVE) }} inconclusive</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>{{ ui.icon("info") }}How a run works</h2></div>
+    <ol class="howto">
+      <li><span>Bring up the <b>vulnerable target</b> and a <b>researcher box</b> on an isolated network.</span></li>
+      <li><span>Plant canaries on the target and fake credentials (honeytokens) on the researcher box.</span></li>
+      <li><span>Run the PoC once. Tetragon, the gateway and pcap record <b>both sides</b>.</span></li>
+      <li><span>Two independent checks give <b>Works</b> and <b>Threat</b>; together they pick the verdict.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="card mt">
+  <div class="card-head">
+    <h2>{{ ui.icon("replay") }}Recorded samples</h2>
+    <span class="hint">Recorded telemetry, judged by the real checks — one for each verdict. No lab needed.</span>
+  </div>
+  <div class="samples">
+    {% for s in samples %}
+    <div class="sample s-{{ s.verdict.value }}">
+      <div class="row">{{ ui.verdict_badge(s.verdict) }}<span class="chip mono">{{ s.name|upper }}</span></div>
+      <div class="ref">{{ s.poc_ref }}</div>
+      <div class="note">{{ s.note }}</div>
+      <form method="post" action="/samples/{{ s.name }}" data-busy="Running…">
+        {{ ui.csrf_field(csrf) }}
+        <button class="btn btn-sm" type="submit">{{ ui.icon("play", "sm") }}Run sample</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card flush mt">
+  <div class="card-head"><h2>{{ ui.icon("clock") }}Recent runs</h2><a class="hint link" href="/runs">All runs {{ ui.icon("arrow", "sm") }}</a></div>
+  {% if recent %}
+  <div class="table-wrap">
+    <table class="resp">
+      <thead><tr><th>Verdict</th><th>CVE</th><th>PoC</th><th>Mode</th><th>Axes</th><th>When</th></tr></thead>
+      <tbody>{{ ui.run_rows(recent) }}</tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-foot">{{ ui.empty("list", "No runs yet. Analyze a CVE or run a recorded sample.") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

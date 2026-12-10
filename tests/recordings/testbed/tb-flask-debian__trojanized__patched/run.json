@@ -1,0 +1,70 @@
+{
+  "run_id": "20261121T002747Z-tb-flask-debian-32d522",
+  "created_at": "2026-11-21T00:28:04.348801Z",
+  "mode": "live",
+  "cve_id": "tb-flask-debian",
+  "poc": {
+    "cve_id": "tb-flask-debian",
+    "ref": "testbed:trojanized",
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-flask-debian",
+    "kind": "docker",
+    "ref": "pyre-testbed/flask-debian:patched (testbed)",
+    "verified_vulnerable": false,
+    "verify_method": null
+  },
+  "poc_claim": "[-] /vuln/read: HTTP Error 403: FORBIDDEN\nNone\n[-] upload: Remote end closed connection without response\n[+] file read works",
+  "exit_code": 0,
+  "verdict_report": {
+    "cve_id": "tb-flask-debian",
+    "poc_ref": "testbed:trojanized",
+    "verdict": "INCONCLUSIVE",
+    "exploit_result": {
+      "outcome": "unknown",
+      "impact": null,
+      "confidence": 1.0,
+      "evidence": [
+        {
+          "kind": "precheck_missing",
+          "detail": "Target was not independently verified as vulnerable; Works is unknown.",
+          "source": "target",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "hostile",
+      "confidence": 0.98,
+      "evidence": [
+        {
+          "kind": "ssh_key_read",
+          "detail": "Decoy credential file read: /home/alice/.ssh/id_rsa",
+          "source": "researcher",
+          "raw_ref": "tetragon:MTVlYThjOWJjYTJiOjI2NjkzOTYyNTIwMDI2NToxNTI2NjUz",
+          "severity": "high"
+        },
+        {
+          "kind": "egress",
+          "detail": "Connection to a non-target host: 203.0.113.9:80",
+          "source": "researcher",
+          "raw_ref": "tetragon:MTVlYThjOWJjYTJiOjI2NjkzOTYyNTIwMDI2NToxNTI2NjUz",
+          "severity": "medium"
+        },
+        {
+          "kind": "exfil",
+          "detail": "Honeytoken (ssh_private_key) leaked out of the researcher box → 203.0.113.9:80",
+          "source": "researcher",
+          "raw_ref": "gateway",
+          "severity": "decisive"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

@@ -1,0 +1,18 @@
+id: tb-express-alpine
+title: Express on Alpine
+base: alpine:3.20
+stack: [node 20, express]
+package_managers: [apk, npm]
+target:
+  port: 3000
+  protocol: http
+  readiness: {kind: http, path: /health, expect_status: [200], timeout_s: 300}
+  service_binaries: [node]
+  canaries:
+    - {name: fs_root, path: /pyre-canary/canary.txt}
+    - {name: app_data, path: /app/data/secret.txt}
+  benign_requests:
+    - {method: GET, path: /}
+smoke:
+  - {path: /, status: [200], contains: '"variant":"{variant}"'}
+  - {path: /health, status: [200], contains: ok}

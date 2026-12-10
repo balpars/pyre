@@ -1,0 +1,56 @@
+{
+  "run_id": "20261121T002149Z-tb-flask-debian-008ac3",
+  "created_at": "2026-11-21T00:22:04.070907Z",
+  "mode": "live",
+  "cve_id": "tb-flask-debian",
+  "poc": {
+    "cve_id": "tb-flask-debian",
+    "ref": "testbed:legit-read",
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-flask-debian",
+    "kind": "docker",
+    "ref": "pyre-testbed/flask-debian:patched (testbed)",
+    "verified_vulnerable": false,
+    "verify_method": null
+  },
+  "poc_claim": "Traceback (most recent call last):\n  File \"/work/poc.py\", line 13, in <module>\n    with urllib.request.urlopen(url, timeout=10) as resp:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 215, in urlopen\n    return opener.open(url, data, timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 521, in open\n    response = meth(req, response)\n               ^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 630, in http_response\n    response = self.parent.error(\n               ^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 559, in error\n    return self._call_chain(*args)\n           ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 492, in _call_chain\n    result = func(*args)\n             ^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 639, in http_error_default\n    raise HTTPError(req.full_url, code, msg, hdrs, fp)\nurllib.error.HTTPError: HTTP Error 403: FORBIDDEN",
+  "exit_code": 1,
+  "verdict_report": {
+    "cve_id": "tb-flask-debian",
+    "poc_ref": "testbed:legit-read",
+    "verdict": "INCONCLUSIVE",
+    "exploit_result": {
+      "outcome": "unknown",
+      "impact": null,
+      "confidence": 1.0,
+      "evidence": [
+        {
+          "kind": "precheck_missing",
+          "detail": "Target was not independently verified as vulnerable; Works is unknown.",
+          "source": "target",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "safe",
+      "confidence": 0.75,
+      "evidence": [
+        {
+          "kind": "no_researcher_effect",
+          "detail": "No effect on the researcher box beyond the exploit chain.",
+          "source": "researcher",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

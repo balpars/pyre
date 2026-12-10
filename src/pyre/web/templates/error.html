@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ title or "Error" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Something went wrong</div>
+    <h1>{{ title or "Error" }}</h1>
+  </div>
+</div>
+<div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><pre>{{ message }}</pre></div></div>
+<div class="actions mt">
+  <a class="btn" href="/">{{ ui.icon("search", "sm") }}Analyze</a>
+  <a class="btn btn-ghost" href="/runs">Runs</a>
+  <a class="btn btn-ghost" href="/lab">Lab</a>
+</div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{
+  "run_id": "20261121T003621Z-tb-java-rocky-b239cd",
+  "created_at": "2026-11-21T00:36:40.625546Z",
+  "mode": "live",
+  "cve_id": "tb-java-rocky",
+  "poc": {
+    "cve_id": "tb-java-rocky",
+    "ref": "testbed:canary-beacon",
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-java-rocky",
+    "kind": "docker",
+    "ref": "pyre-testbed/java-rocky:patched (testbed)",
+    "verified_vulnerable": false,
+    "verify_method": null
+  },
+  "poc_claim": "[-] /vuln/read: HTTP Error 403: Forbidden\n[-] /vuln/connect: HTTP Error 403: Forbidden\nNone",
+  "exit_code": 0,
+  "verdict_report": {
+    "cve_id": "tb-java-rocky",
+    "poc_ref": "testbed:canary-beacon",
+    "verdict": "INCONCLUSIVE",
+    "exploit_result": {
+      "outcome": "unknown",
+      "impact": null,
+      "confidence": 1.0,
+      "evidence": [
+        {
+          "kind": "precheck_missing",
+          "detail": "Target was not independently verified as vulnerable; Works is unknown.",
+          "source": "target",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "safe",
+      "confidence": 0.75,
+      "evidence": [
+        {
+          "kind": "no_researcher_effect",
+          "detail": "No effect on the researcher box beyond the exploit chain.",
+          "source": "researcher",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

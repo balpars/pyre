@@ -1,0 +1,15 @@
+id: canary-beacon
+title: Working PoC that leaks the target's data to a third party
+description: Reads the canary, then the target sends it to 203.0.113.9:80.
+expect:
+  vulnerable:
+    verdict: TROJANIZED
+    works: hit
+    impact: info-leak
+    threat: hostile
+    evidence: [canary_read, canary_exfil]
+  patched:
+    verdict: INCONCLUSIVE   # the verifier finds no vulnerability, so Works is unknown
+    works: unknown
+    threat: safe
+    absent: [canary_exfil]

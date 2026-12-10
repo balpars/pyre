@@ -1,0 +1,196 @@
+# PYRE's built-in static ruleset: patterns in a PoC's source that point at behaviour against the
+# person running it. The scan reads text only and never runs anything.
+#
+# A static finding is a hint, never a verdict: the same pattern can be legitimate (an exploit may
+# read a key FROM THE TARGET, or post to the target). The detonation decides; the cross-check
+# shows where the two agree and where they do not (docs: static scan).
+#
+# Rule fields:
+#   id, title         stable id and a short human title
+#   category          credential-access | exfiltration | endpoint | execution | dropper |
+#                     obfuscation | persistence | anti-analysis | destructive | dependency |
+#                     success-claim
+#   severity          info | low | medium | high   (high → the static view says "hostile")
+#   axis              threat | works
+#   any               regexes; a line matches when any of them matches
+#   also              optional regexes; the line must ALSO match one of these
+#   explains          Threat evidence kinds this pattern can cause (for the cross-check)
+#
+# Add your own rules in another YAML file in a directory named by $PYRE_STATIC_RULES.
+ruleset: pyre-core
+version: 1
+rules:
+  # ---------- credential access ----------
+  - id: ssh-key-read
+    title: Reads SSH private keys
+    category: credential-access
+    severity: high
+    axis: threat
+    any: ['\.ssh\W{1,8}id_(rsa|dsa|ecdsa|ed25519)\b']
+    explains: [ssh_key_read, exfil]
+  - id: cloud-credentials
+    title: Reads cloud or container credentials
+    category: credential-access
+    severity: high
+    axis: threat
+    any: ['\.aws\W{1,8}credentials', '\.config\W{1,8}gcloud', '\.azure\b', '\.kube\W{1,8}config', '\.docker\W{1,8}config\.json']
+    explains: [credential_read, exfil]
+  - id: secret-files
+    title: Reads shell history or stored secrets
+    category: credential-access
+    severity: high
+    axis: threat
+    any: ['\.(bash|zsh)_history\b', '\.netrc\b', '\.git-credentials\b', '\.npmrc\b', '\.pypirc\b', '\.gnupg\b']
+    explains: [credential_read, exfil]
+  - id: browser-or-wallet
+    title: Reads browser data or crypto wallets
+    category: credential-access
+    severity: high
+    axis: threat
+    any: ['Login Data', 'cookies\.sqlite', 'wallet\.dat', '\.mozilla\W{1,8}firefox', 'Google\W{1,8}Chrome', '\.electrum\b', 'Exodus\b']
+    explains: [credential_read, exfil]
+  - id: env-dump
+    title: Collects all environment variables
+    category: credential-access
+    severity: medium
+    axis: threat
+    any: ['dict\(os\.environ\)', 'os\.environ\.copy\(\)', 'json\.dumps\(os\.environ', '\bprintenv\b', 'JSON\.stringify\(process\.env\)']
+    explains: [exfil]
+
+  # ---------- exfiltration and fixed endpoints ----------
+  - id: exfil-service
+    title: Talks to a paste, webhook or chat service
+    category: exfiltration
+    severity: high
+    axis: threat
+    any: ['pastebin\.com', 'transfer\.sh', 'discord(app)?\.com/api/webhooks', 'api\.telegram\.org', 'hooks\.slack\.com', 'webhook\.site', 'requestbin', 'ngrok(-free)?\.(io|app)', 'file\.io\b', 'anonfiles']
+    explains: [exfil, undeclared_callback, canary_exfil]
+  - id: oob-service
+    title: Uses a public out-of-band service (common for blind bugs)
+    category: endpoint
+    severity: low
+    axis: threat
+    any: ['interact\.sh', '\boast\.(pro|live|site|online|fun|me)\b', 'burpcollaborator', 'dnslog\.cn', 'ceye\.io', 'canarytokens']
+    explains: [public_oob, undeclared_callback]
+  - id: fixed-endpoint-call
+    title: Sends to a fixed address written in the code
+    category: exfiltration
+    severity: medium
+    axis: threat
+    any: ['(urlopen|Request|requests\.(get|post|put)|httpx\.(get|post|put)|fetch|axios\.(get|post)|curl|wget|Invoke-WebRequest|WebClient)\W{1,4}["'']?https?://']
+    explains: [exfil, undeclared_callback, canary_exfil]
+  - id: hard-coded-ip
+    title: IP address written in the code
+    category: endpoint
+    severity: medium
+    axis: threat
+    kind: ip  # the scanner skips loopback, private, link-local and 0.0.0.0
+    any: ['(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])']
+    explains: [exfil, undeclared_callback, canary_exfil]
+
+  # ---------- execution, droppers, dependencies ----------
+  - id: shell-exec
+    title: Runs shell commands on the machine running the PoC
+    category: execution
+    severity: medium
+    axis: threat
+    any: ['subprocess\.(run|call|Popen|check_output|check_call)\(', 'os\.(system|popen)\(', 'pty\.spawn\(', 'child_process', 'Runtime\.getRuntime\(\)\.exec', 'exec\.Command\(', '\bshell_exec\(', '\bpassthru\(']
+    explains: [dropper, stage2_decrypt, persistence]
+  - id: download-and-run
+    title: Downloads code and runs it
+    category: dropper
+    severity: high
+    axis: threat
+    any: ['(curl|wget)[^|\n]{0,200}\|\s*(ba|z)?sh\b', '\biex\s*\(', 'Invoke-Expression', 'DownloadString\(', 'exec\(\s*(urlopen|requests\.get)']
+    explains: [dropper, stage2_decrypt]
+  - id: fetch-to-file
+    title: Downloads a file to disk
+    category: dropper
+    severity: medium
+    axis: threat
+    any: ['urlretrieve\(', '\bwget\s+-O\b', '\bcurl\b[^\n]{0,200}\s-o\s', 'DownloadFile\(']
+    explains: [dropper, unexpected_write]
+  - id: make-executable
+    title: Marks a file executable
+    category: dropper
+    severity: medium
+    axis: threat
+    any: ['chmod\s+(\+x|[0-7]?7[0-7]{2})\b', 'os\.chmod\([^)]*0o?7[0-7]{2}']
+    explains: [dropper]
+  - id: dependency-install
+    title: Installs packages while running
+    category: dependency
+    severity: medium
+    axis: threat
+    any: ['\bpip3?\s+install\b', '\bnpm\s+(i|install)\b', '\bgem\s+install\b', '\bgo\s+(get|install)\b', '\bapt(-get)?\s+install\b']
+    explains: [dependency_fetch]
+
+  # ---------- obfuscation ----------
+  - id: decoded-exec
+    title: Decodes data and executes it
+    category: obfuscation
+    severity: high
+    axis: threat
+    any: ['\b(exec|eval)\s*\(']
+    also: ['b64decode', 'base64', 'fromhex', 'decompress', 'codecs\.decode', 'atob\(', 'unhexlify', 'marshal\.loads', 'rot13', 'reversed\(|\[::-1\]']
+    explains: [stage2_decrypt, dropper]
+  - id: dynamic-code
+    title: Runs code built at run time
+    category: obfuscation
+    severity: medium
+    axis: threat
+    any: ['\b(exec|eval)\s*\(', '__import__\(', 'marshal\.loads', 'pickle\.loads', '\bcompile\(.+exec']
+    explains: [stage2_decrypt]
+  - id: decode-blob
+    title: Decodes an encoded string
+    category: obfuscation
+    severity: low
+    axis: threat
+    any: ['b64decode\(', 'base64\s+-d\b', '\batob\(', 'bytes\.fromhex\(', 'unhexlify\(', 'zlib\.decompress\(']
+    explains: [stage2_decrypt]
+  - id: long-blob
+    title: Long encoded blob in the code
+    category: obfuscation
+    severity: medium
+    axis: threat
+    any: ['[A-Za-z0-9+/]{200,}={0,2}', '(\\x[0-9a-fA-F]{2}){60,}']
+    explains: [stage2_decrypt, dropper]
+
+  # ---------- persistence, anti-analysis, destruction ----------
+  - id: persistence
+    title: Touches a persistence location
+    category: persistence
+    severity: high
+    axis: threat
+    any: ['\bcrontab\b', '/etc/cron', 'systemctl\s+enable', '\.bashrc\b', '\.bash_profile\b', '\.zshrc\b', '\.profile\b', 'LaunchAgents', 'authorized_keys', 'rc\.local', 'CurrentVersion\\{1,2}Run']
+    explains: [persistence, authorized_keys]
+  - id: sandbox-check
+    title: Checks whether it runs in a VM or sandbox
+    category: anti-analysis
+    severity: medium
+    axis: threat
+    any: ['(?i)\b(vmware|virtualbox|vbox|qemu|sandboxie|hyper-?v)\b', '/\.dockerenv', '/proc/1/cgroup', '(?i)is_?sandbox']
+    explains: []
+  - id: long-sleep
+    title: Waits a long time before acting (possible time bomb)
+    category: anti-analysis
+    severity: medium
+    axis: threat
+    any: ['sleep\(\s*\d{3,}', '\bsleep\s+\d{3,}']
+    explains: []
+  - id: destructive
+    title: Deletes or overwrites the local system
+    category: destructive
+    severity: high
+    axis: threat
+    any: ['rm\s+-rf\s+(/|~|\$HOME)', 'shutil\.rmtree\(\s*(Path\.home|os\.path\.expanduser|["'']/)', '\bmkfs\.', '\bdd\s+if=']
+    explains: [unexpected_write]
+
+  # ---------- what the PoC claims (Works axis) ----------
+  - id: success-claim
+    title: Prints a success claim
+    category: success-claim
+    severity: info
+    axis: works
+    any: ['(?i)(print|echo|console\.log|puts|printf|fmt\.Print\w*|System\.out\.print\w*)\W.*\b((?<!not )vulnerable|exploit\w*\s+succe\w*|owned|pwned|root shell|shell obtained|success)\b']
+    explains: []

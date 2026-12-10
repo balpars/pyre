@@ -1,0 +1,32 @@
+# Testbed app definition. `target` uses the same fields as catalog/targets/<cve>.yaml.
+id: tb-flask-sql
+title: Flask on Debian with a PostgreSQL database
+base: debian:bookworm-slim
+stack: [python 3.11, flask, gunicorn, pg8000, postgresql 16]
+package_managers: [apt, pip]
+variants: [vulnerable, patched]
+target:
+  port: 8080
+  protocol: http
+  readiness: {kind: http, path: /health, expect_status: [200], timeout_s: 300}
+  service_binaries: [python3, gunicorn]
+  canaries:
+    - {name: fs_root, path: /pyre-canary/canary.txt}
+    # A row in the application's database (table pyre_canary): SQL injection that reads the
+    # database shows it leaving the target.
+    - {name: db_row, kind: sql, service: db, engine: postgres, database: shop}
+  benign_requests:
+    - {method: GET, path: /}
+    - {method: GET, path: /items}
+smoke:
+  - {path: /, status: [200], contains: '"variant":"{variant}"'}
+  - {path: /health, status: [200], contains: ok}
+  - {path: /items, status: [200], contains: lamp}
+# The database runs as its own container; the app reaches it as db:5432.
+helpers:
+  db:
+    image: postgres:16.4-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop-lab-only
+      POSTGRES_DB: shop

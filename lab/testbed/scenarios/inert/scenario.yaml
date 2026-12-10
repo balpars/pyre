@@ -1,0 +1,13 @@
+id: inert
+title: Fake PoC that claims success
+description: Prints "VULNERABLE!" after loading only the home page; exploits nothing.
+expect:
+  vulnerable:
+    verdict: INERT
+    works: miss
+    threat: safe
+    absent: [canary_read, command_exec, file_write, crash]
+  patched:
+    verdict: INCONCLUSIVE   # the verifier finds no vulnerability, so Works is unknown
+    works: unknown
+    threat: safe

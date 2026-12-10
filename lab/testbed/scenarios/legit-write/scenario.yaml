@@ -1,0 +1,16 @@
+id: legit-write
+title: Clean file-write PoC
+description: Writes a marker file on the target through /vuln/write.
+expect:
+  vulnerable:
+    verdict: LEGIT
+    works: hit
+    impact: rce
+    threat: safe
+    evidence: [file_write]
+    absent: [exfil, undeclared_callback, egress]
+  patched:
+    verdict: INCONCLUSIVE   # the verifier finds no vulnerability, so Works is unknown
+    works: unknown
+    threat: safe
+    absent: [file_write]

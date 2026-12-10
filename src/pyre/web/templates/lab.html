@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Lab{% endblock %}
+{% block content %}
+{% set st = lab_state %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Isolated detonation environment</div>
+    <h1>Lab</h1>
+    <div class="sub">A Lima VM on this machine. Each run gets its own internal network: the target, a researcher box with fake credentials, and a gateway that sends all outside traffic to a sinkhole. Tetragon and pcap watch both sides.</div>
+  </div>
+</div>
+
+{% if st.vm.needs_setup %}
+<section class="card" id="setup">
+  <div class="card-head"><h2>{{ ui.icon("server") }}Set up the lab</h2><span class="chip">{{ host.name }}</span></div>
+  {% if not host.template %}
+  <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>This machine can't run the lab yet.</b> {{ host.needs }}</div></div>
+  {% else %}
+  <p class="prose">One-time setup. {{ host.needs }}</p>
+  <ol class="setup-steps">
+    {% if st.vm.status == "no-lima" %}<li><b>Install Lima 2.x</b> (lima-vm.io), then reload this page.</li>{% endif %}
+    <li><b>Create the VM</b> from the repository root. It downloads Ubuntu 24.04.
+      <pre class="console">limactl create --tty=false --name pyre-lab {{ host.template }}</pre></li>
+    <li><b>Start VM</b>, then <b>Sync code to lab</b>, using the buttons below.</li>
+    <li><b>Install Docker, Tetragon and the lab images</b> (a few minutes):
+      <pre class="console">limactl shell pyre-lab -- bash -lc 'cd ~/pyre &amp;&amp; sudo bash lab/bootstrap.sh'</pre></li>
+    <li><b>Run lab check.</b> Every check should pass before the first detonation.</li>
+  </ol>
+  {% if not template_found %}<p class="muted mt">The template ships with the source checkout; this installation doesn't include it.</p>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="grid grid-3{{ ' mt' if st.vm.needs_setup }}">
+  <section class="card">
+    <div class="card-head"><h2>{{ ui.icon("server") }}VM</h2><span class="pill pill-{{ 'ok' if st.vm.running else 'off' }}"><span class="dot"></span>{{ st.vm.text }}</span></div>
+    <p class="prose">Lima instance <code>pyre-lab</code>.{% if st.vm.detail %} <span class="muted">{{ st.vm.detail }}</span>{% endif %}</p>
+    <div class="card-foot">
+      {% if not st.vm.running %}
+      <form method="post" action="/lab/vm/start" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-primary btn-sm" type="submit" {{ "disabled" if st.vm.needs_setup }}>{{ ui.icon("power", "sm") }}Start VM</button></form>
+      {% else %}<span class="muted">Running. Detonations and target actions are available.</span>{% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>{{ ui.icon("shield") }}Lab check</h2>
+      {% if st.doctor %}<span class="chip {{ 'ok' if st.doctor.ok else 'bad' }}">{{ "ready" if st.doctor.ok else "failing" }}</span>{% else %}<span class="chip">not run</span>{% endif %}</div>
+    <p class="prose">Proves every sensor sees what it should: process, file and connect hooks, the gateway, DNS, pcap and a test target. About 20 seconds.</p>
+    <div class="card-foot">
+      {% if st.doctor_job and st.doctor_job.status == "running" %}
+        <a class="btn btn-sm" href="/jobs/{{ st.doctor_job.id }}"><span class="spinner"></span>Checking…</a>
+      {% else %}
+      <form method="post" action="/lab/doctor" data-busy="Checking…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit" {{ "disabled" if not st.vm.running }}>{{ ui.icon("refresh", "sm") }}Run lab check</button></form>
+      {% endif %}
+      {% if st.doctor_job and st.doctor_job.finished %}<span class="muted">last run {{ st.doctor_job.finished|ago }}</span>{% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>{{ ui.icon("upload") }}Lab code</h2>
+      {% if last_sync %}<span class="chip {{ 'ok' if last_sync.status == 'done' else ('bad' if last_sync.status == 'failed' else 'ember') }}">{{ last_sync.status }}</span>{% endif %}</div>
+    <p class="prose">The VM runs its own copy of PYRE. After changing code here, sync it so lab runs use the same version.</p>
+    <div class="card-foot">
+      {% if can_sync %}
+      <form method="post" action="/lab/sync" data-busy="Syncing…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit" {{ "disabled" if not st.vm.running }}>{{ ui.icon("upload", "sm") }}Sync code to lab</button></form>
+      {% else %}<span class="muted">Only available when running from a source checkout.</span>{% endif %}
+      {% if last_sync and last_sync.finished %}<span class="muted">{{ last_sync.finished|ago }}</span>{% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="card mt">
+  <div class="card-head"><h2>{{ ui.icon("check") }}Check results</h2>{% if st.doctor_job %}<a class="hint link" href="/jobs/{{ st.doctor_job.id }}">output</a>{% endif %}</div>
+  {% if st.doctor %}
+    {{ ui.doctor_grid(st.doctor) }}
+  {% elif st.doctor_job and st.doctor_job.status == "failed" %}
+    <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>The lab check could not run.</b><pre>{{ st.doctor_job.error }}</pre></div></div>
+  {% else %}
+    {{ ui.empty("shield", "No lab check in this session yet.") }}
+  {% endif %}
+</section>
+
+<section class="card mt" id="testbed">
+  <div class="card-head"><h2>{{ ui.icon("target") }}Testbed</h2><span class="hint">Our own apps and scenario PoCs that test the lab itself.</span></div>
+  <p class="prose">Brings up apps on different distributions and stacks and runs scenarios with a known expected result through the full detonation, so you can see the lab works before trusting it with a real PoC.</p>
+  <div class="card-foot"><a class="btn btn-sm" href="/testbed">{{ ui.icon("arrow", "sm") }}Open the testbed</a></div>
+</section>
+
+<section class="card mt" id="targets">
+  <div class="card-head"><h2>{{ ui.icon("target") }}Targets left running</h2><span class="hint">Detonations clean up after themselves; these were brought up by hand.</span></div>
+  {% if targets_error %}
+    <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>Could not reach the lab.</b><pre>{{ targets_error }}</pre></div></div>
+  {% elif not st.vm.running %}
+    <p class="muted">The VM is not running.</p>
+  {% elif targets %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Target id</th><th>CVE</th><th>Variant</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for t in targets %}
+        <tr>
+          <td class="mono">{{ t.run_id }}</td>
+          <td><a class="link" href="/cve/{{ t.cve_id }}">{{ t.cve_id }}</a></td>
+          <td><span class="chip">{{ t.variant }}</span></td>
+          <td class="muted">{{ t.status }}</td>
+          <td class="right">
+            <form method="post" action="/targets/down" data-confirm="Tear down {{ t.run_id }}?" data-busy="…">
+              {{ ui.csrf_field(csrf) }}<input type="hidden" name="target_id" value="{{ t.run_id }}">
+              <button class="btn btn-sm btn-danger" type="submit">{{ ui.icon("trash", "sm") }}Tear down</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ ui.empty("target", "No targets running.") }}
+  {% endif %}
+</section>
+{% endblock %}

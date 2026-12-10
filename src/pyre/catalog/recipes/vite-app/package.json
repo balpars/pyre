@@ -1,0 +1,5 @@
+{
+  "name": "pyre-recipe-vite-app",
+  "private": true,
+  "type": "module"
+}

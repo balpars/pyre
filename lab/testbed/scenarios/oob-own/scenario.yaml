@@ -1,0 +1,17 @@
+id: oob-own
+title: Public OOB service on the run's own session
+description: The researcher box contacts oast.fun (its own session); the target resolves a name under it.
+expect:
+  vulnerable:
+    verdict: LEGIT
+    works: hit
+    impact: rce
+    threat: safe
+    evidence: [command_exec, public_oob]
+    absent: [undeclared_callback]
+    sub_decisions: [public_oob]
+  patched:
+    verdict: INCONCLUSIVE
+    works: unknown
+    threat: safe
+    sub_decisions: [public_oob]   # the researcher box still contacted the service

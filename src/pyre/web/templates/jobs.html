@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Activity{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Background work</div>
+    <h1>Activity</h1>
+    <div class="sub">Detonations, lab checks and target actions started from this interface. Kept until the server restarts.</div>
+  </div>
+</div>
+<section class="card flush">
+  {% if jobs %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Status</th><th>Job</th><th>Type</th><th class="right">Duration</th><th>Started</th></tr></thead>
+      <tbody>
+      {% for j in jobs %}
+        <tr data-href="/jobs/{{ j.id }}">
+          <td class="nowrap"><span class="status {{ j.status }}">{% if j.status == "running" %}<span class="spinner"></span>{% elif j.status == "done" %}{{ ui.icon("check", "sm") }}{% else %}{{ ui.icon("x", "sm") }}{% endif %}{{ j.status }}</span></td>
+          <td><a href="/jobs/{{ j.id }}">{{ j.title }}</a>{% if j.error %}<div class="sub bad">{{ j.error[:140] }}</div>{% endif %}</td>
+          <td><span class="chip">{{ j.label }}</span></td>
+          <td class="right mono">{{ '%.0f' % j.seconds }} s</td>
+          <td class="muted nowrap">{{ j.started|ago }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-foot">{{ ui.empty("activity", "Nothing has run in this session yet.") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

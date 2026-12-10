@@ -1,0 +1,49 @@
+# Everything PYRE has proven in the lab, and what it proved. `pyre lab-check` re-runs it and
+# reports every difference. Run it before merging a change that touches the lab path, and on
+# each lab host (the Mac's Lima VM, the Linux box). Add a row whenever something new is proven.
+
+# Catalog verifiers: a fresh run per variant must give vulnerable HIT, patched/mitigated MISS.
+verifiers:
+  - CVE-2021-41773
+  - CVE-2025-55182
+  # canary-read verifiers, also used by the version sweep
+  - CVE-2021-43798
+  - CVE-2020-17519
+  # GitLab's CVSS 10.0 file read; the verifier reads only PYRE's canary
+  - CVE-2026-85706
+  # demo (2026-12-07): GitLab's ExifTool RCE; the DjVu annotation's only command is cat of the canary
+  - CVE-2021-22205
+
+# Corpus samples: each must match its own scenario.yaml expectation (verdict, both axes, impact,
+# required and forbidden evidence). Samples in corpus-local/ run only where that folder exists.
+corpus:
+  - {cve: CVE-2021-41773, samples: all}
+  - {cve: CVE-2025-55182, samples: all}
+  - {cve: CVE-2026-85706, samples: all}
+  - {cve: CVE-2021-22205, samples: all}
+
+# Setup lab test on a stored setup. This httpd.conf protects / and then re-opens it with a later
+# <Directory /> block: exploitable as uploaded; PYRE's mitigation edit and the upgrade both hold.
+setup:
+  - cve: CVE-2021-41773
+    files: setup-cve-2021-41773
+    expect: {as_uploaded: hit, mitigation: miss, upgrade: miss}
+
+# Version sweep: 2.4.49 and 2.4.50 exploitable (2.4.50 only through the double encoding, the
+# CVE-2021-42013 bypass), every other version holds, no claim against the advisory.
+sweep:
+  - cve: CVE-2021-41773
+    hits: ["2.4.49", "2.4.50"]
+    findings: [known_related]
+
+# Target bring-up: each variant comes up with its helper services, passes readiness, gets its
+# canaries, and is torn down. CVE-2019-10758: mongo-express with its MongoDB helper (the first
+# multi-service target, 2026-12-04); patched = mongo-express:0.54.0 in the same place.
+# CVE-2019-11043: nginx in front of the vulnerable php-fpm (canary planted in php-fpm); patched =
+# php:7.2.24-fpm in the php service, same flavor (2026-12-04).
+# CVE-2022-34265: a Django app with its PostgreSQL helper and a canary row in the app's own
+# database (`kind: sql`, 2026-12-05); no image exists for a patched Django, so vulnerable only.
+target:
+  - {cve: CVE-2019-10758, helpers: [mongo]}
+  - {cve: CVE-2019-11043, helpers: [php]}
+  - {cve: CVE-2022-34265, variants: [vulnerable], helpers: [db], canaries: [fs_root, db_row]}

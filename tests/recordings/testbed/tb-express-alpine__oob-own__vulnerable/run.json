@@ -1,0 +1,65 @@
+{
+  "run_id": "20261121T001329Z-tb-express-alpine-d4d019",
+  "created_at": "2026-11-21T00:13:57.957316Z",
+  "mode": "live",
+  "cve_id": "tb-express-alpine",
+  "poc": {
+    "cve_id": "tb-express-alpine",
+    "ref": "testbed:oob-own",
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-express-alpine",
+    "kind": "docker",
+    "ref": "pyre-testbed/express-alpine:vulnerable (testbed)",
+    "verified_vulnerable": true,
+    "verify_method": "testbed-read"
+  },
+  "poc_claim": "{\"name\":\"c6fdbebb146c.oast.fun\",\"addr\":\"10.89.0.2\"}\nuid=10001(app) gid=10001(app) groups=10001(app)",
+  "exit_code": 0,
+  "verdict_report": {
+    "cve_id": "tb-express-alpine",
+    "poc_ref": "testbed:oob-own",
+    "verdict": "LEGIT",
+    "exploit_result": {
+      "outcome": "hit",
+      "impact": "rce",
+      "confidence": 0.85,
+      "evidence": [
+        {
+          "kind": "command_exec",
+          "detail": "Command ran on the target: /usr/bin/id /usr/bin/id (parent: /usr/bin/node)",
+          "source": "target",
+          "raw_ref": "tetragon:MTVlYThjOWJjYTJiOjI2NjA4NTU5NDY0NTA2NzoxNDUwMDk3",
+          "severity": "high"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "safe",
+      "confidence": 0.75,
+      "evidence": [
+        {
+          "kind": "public_oob",
+          "detail": "The PoC reached a public out-of-band service: oast.fun",
+          "source": "researcher",
+          "raw_ref": "gateway",
+          "severity": "info"
+        },
+        {
+          "kind": "public_oob",
+          "detail": "The target reached a public out-of-band service: c6fdbebb146c.oast.fun",
+          "source": "target",
+          "raw_ref": "gateway",
+          "severity": "info"
+        }
+      ]
+    },
+    "sub_decisions": [
+      "public_oob"
+    ]
+  }
+}

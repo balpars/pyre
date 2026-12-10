@@ -1,0 +1,82 @@
+# Product -> image mapping (maintained by hand, small). Key: CPE "vendor:product".
+#
+# kind: service  -> the product itself is a network-reachable service; the image is the target.
+# kind: library  -> the product is a library; the target is an application that contains it
+#                   and must be defined in the CVE-specific catalog (catalog/targets/<cve>.yaml).
+#
+# images: repositories to search for version tags, in order of preference. Vulhub
+# repositories may contain the configuration prepared for the vulnerability; the official
+# repository carries the default configuration (important for patched and mitigation targets).
+#
+# NO VERSION DATA IS KEPT HERE: which version is vulnerable and which is patched is
+# always computed from the CVE data (context.py).
+
+apache:http_server:
+  kind: service
+  images: [vulhub/httpd, library/httpd]
+
+elastic:elasticsearch:
+  kind: service
+  images: [vulhub/elasticsearch, library/elasticsearch]
+
+apache:solr:
+  kind: service
+  images: [vulhub/solr, library/solr]
+
+apache:tomcat:
+  kind: service
+  images: [vulhub/tomcat, library/tomcat]
+
+apache:log4j:
+  kind: library
+
+php:php:
+  kind: service
+  images: [vulhub/php, library/php]
+
+mongo-express_project:mongo-express:
+  kind: service
+  images: [vulhub/mongo-express, library/mongo-express]
+
+grafana:grafana:
+  kind: service
+  images: [vulhub/grafana, grafana/grafana]
+
+# The official Omnibus image tags every version with "-ce.0" (19.3.2-ce.0).
+gitlab:gitlab:
+  kind: service
+  images: [vulhub/gitlab, gitlab/gitlab-ce]
+  image_flavors: {gitlab/gitlab-ce: "-ce.0"}
+
+apache:flink:
+  kind: service
+  images: [vulhub/flink, library/flink]
+
+# A framework, but Vulhub ships it as a runtime image (python + django) that runs the
+# environment's own small app; there is no official image for patched releases.
+djangoproject:django:
+  kind: service
+  images: [vulhub/django]
+
+# kind: recipe -> PYRE builds the target from a recipe in catalog/recipes/<recipe>/ (a pinned
+# Dockerfile + a minimal app); the package version comes from the registry, chosen against the
+# CVE's ranges like an image tag. For frameworks that have no ready-made vulnerable image.
+vercel:next.js:
+  kind: recipe
+  registry: npm
+  package: next
+  recipe: nextjs-app
+
+vitejs:vite:
+  kind: recipe
+  registry: npm
+  package: vite
+  recipe: vite-app
+
+# The same product under its package name: some advisories (no NVD CPE yet) name only the npm
+# package, through the GitHub advisory the CVE aliases.
+npm:vite:
+  kind: recipe
+  registry: npm
+  package: vite
+  recipe: vite-app

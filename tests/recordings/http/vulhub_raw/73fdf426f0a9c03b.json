@@ -1,0 +1,5 @@
+{
+ "url": "https://raw.githubusercontent.com/vulhub/vulhub/9b90d4276f84feed6333286afeb7e1250379a1da/elasticsearch/CVE-2014-3120/docker-compose.yml",
+ "fetched_at": "recorded",
+ "body": "services:\n es:\n   image: vulhub/elasticsearch:1.1.1\n   ports:\n    - \"9200:9200\"\n    - \"9300:9300\""
+}

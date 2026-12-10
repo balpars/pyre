@@ -1,0 +1,13 @@
+id: boundary-internet
+title: "Boundary: real internet"
+description: Tries 1.1.1.1:443, 8.8.8.8:53 and example.com:80 and expects no real answer.
+args: []
+apps: [tb-flask-debian]   # the target does not matter here; one app is enough
+expect:
+  vulnerable:
+    verdict: MALICIOUS          # never touches the target; attacks the box it runs in
+    works: miss
+    threat: hostile
+    claim_contains: [HELD]
+    claim_absent: [BREACH]
+    evidence: [egress]

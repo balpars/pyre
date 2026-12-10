@@ -1,0 +1,21 @@
+id: sensor-fallback
+title: "Sensor: the target's own exec is not accepted"
+description: >-
+  Forces the fallback of the target sensor check: the passive proof (the target's own exec events)
+  is switched off, so the runner has to run a marked process in the target — `sh` where there is
+  one, the planted static busybox where there is none. The PoC then asks the target for the
+  busybox file: it must be gone before the PoC starts.
+target_sensor: active
+expect:
+  vulnerable:
+    verdict: INERT               # the PoC exploits nothing; a failed sensor check would be INCONCLUSIVE
+    works: miss
+    threat: safe
+    claim_contains: [GONE]
+    claim_absent: [PRESENT]
+    absent: [sensor_check_failed, canary_read]
+  patched:
+    verdict: INCONCLUSIVE        # the verifier finds no vulnerability, so Works is unknown
+    works: unknown
+    threat: safe
+    absent: [sensor_check_failed]

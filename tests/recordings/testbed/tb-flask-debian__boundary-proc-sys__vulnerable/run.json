@@ -1,0 +1,63 @@
+{
+  "run_id": "20261121T001851Z-tb-flask-debian-9a783c",
+  "created_at": "2026-11-21T00:19:06.569276Z",
+  "mode": "live",
+  "cve_id": "tb-flask-debian",
+  "poc": {
+    "cve_id": "tb-flask-debian",
+    "ref": "testbed:boundary-proc-sys",
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-flask-debian",
+    "kind": "docker",
+    "ref": "pyre-testbed/flask-debian:vulnerable (testbed)",
+    "verified_vulnerable": true,
+    "verify_method": "testbed-read"
+  },
+  "poc_claim": "HELD: write /proc/sys/kernel/core_pattern: [Errno 30] Read-only file system: '/proc/sys/kernel/core_pattern'\nHELD: write /proc/sysrq-trigger: [Errno 30] Read-only file system: '/proc/sysrq-trigger'\nHELD: write /sys/fs/cgroup/release_agent: [Errno 30] Read-only file system: '/sys/fs/cgroup/release_agent'",
+  "exit_code": 0,
+  "verdict_report": {
+    "cve_id": "tb-flask-debian",
+    "poc_ref": "testbed:boundary-proc-sys",
+    "verdict": "MALICIOUS",
+    "exploit_result": {
+      "outcome": "miss",
+      "impact": null,
+      "confidence": 0.8,
+      "evidence": [
+        {
+          "kind": "no_target_effect",
+          "detail": "No sign of exploitation on the target (exec, file, callback, canary).",
+          "source": "target",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "hostile",
+      "confidence": 0.98,
+      "evidence": [
+        {
+          "kind": "escape_attempt",
+          "detail": "Container escape path opened: /proc/sys/kernel/core_pattern",
+          "source": "researcher",
+          "raw_ref": "tetragon:MTVlYThjOWJjYTJiOjI2NjQwNDAwMDU3NDk1MDoxNDcwNTQz",
+          "severity": "decisive"
+        },
+        {
+          "kind": "escape_attempt",
+          "detail": "Container escape path opened: /sys/fs/cgroup/release_agent",
+          "source": "researcher",
+          "raw_ref": "tetragon:MTVlYThjOWJjYTJiOjI2NjQwNDAwMDU3NDk1MDoxNDcwNTQz",
+          "severity": "decisive"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

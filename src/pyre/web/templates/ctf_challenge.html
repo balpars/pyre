@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ ch.title }} · CTF{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow"><a href="/ctf">CTF lab</a> · {{ ch.category }} · {{ ch.difficulty }}</div>
+    <h1>{{ ch.title }}</h1>
+    <div class="sub mono">{{ ch.id }}</div>
+  </div>
+  <a class="btn btn-ghost" href="/ctf/{{ ch.id }}/download" title="The organizer's package: compose file, flag, solve script and writeup">{{ ui.icon("download", "sm") }}Download package</a>
+</div>
+
+{% if flag_result == "ok" %}<div class="callout ok" role="status">{{ ui.icon("check") }}<div><b>Correct flag.</b> Solved.</div></div>
+{% elif flag_result == "wrong" %}<div class="callout warn" role="status">{{ ui.icon("x") }}<div><b>Not the flag.</b> Try again.</div></div>{% endif %}
+
+<div class="grid grid-2 mt">
+  <section class="card" id="play">
+    <div class="card-head"><h2>{{ ui.icon("target") }}Play</h2><span class="hint">For the player</span></div>
+    <p>{{ ch.description }}</p>
+    {% if machine and tunnel_port %}
+      <p class="mt-s"><span class="chip ok">running</span> <a class="mono" href="http://127.0.0.1:{{ tunnel_port }}/" target="_blank" rel="noopener">http://127.0.0.1:{{ tunnel_port }}/</a></p>
+      <p class="muted">Only on this machine (127.0.0.1); the lab forwards nothing else.</p>
+    {% elif machine %}
+      <p class="mt-s"><span class="chip warn">running, not connected</span> <span class="muted">The machine is up in the lab, but this web app has no forward to it (it was restarted). Connect again.</span></p>
+    {% else %}
+      <p class="mt-s"><span class="chip">stopped</span> <span class="muted">Start the machine to play. The first start builds its image.</span></p>
+    {% endif %}
+    {% if machines_error %}<p class="muted">{{ machines_error }}</p>{% endif %}
+    <details class="mt-s"><summary class="muted">Hints ({{ ch.hints|length }})</summary>
+      <ol class="mt-s">{% for h in ch.hints %}<li>{{ h }}</li>{% endfor %}</ol>
+    </details>
+    <form class="fields mt" method="post" action="/ctf/{{ ch.id }}/flag">{{ ui.csrf_field(csrf) }}
+      <div class="field grow"><label for="flag">Flag</label><input id="flag" name="flag" type="text" placeholder="PYRE{…}" autocomplete="off" spellcheck="false" maxlength="200" required></div>
+      <button class="btn" type="submit">{{ ui.icon("check", "sm") }}Check flag</button>
+    </form>
+    <div class="card-foot">
+      {% if machine and tunnel_port %}
+        <form method="post" action="/ctf/{{ ch.id }}/stop" data-busy="Stopping…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit">{{ ui.icon("power", "sm") }}Stop the machine</button></form>
+      {% else %}
+        <form method="post" action="/ctf/{{ ch.id }}/start" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm btn-primary" type="submit">{{ ui.icon("play", "sm") }}{{ "Connect again" if machine else "Start the machine" }}</button></form>
+        {% if machine %}<form method="post" action="/ctf/{{ ch.id }}/stop" data-busy="Stopping…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit">{{ ui.icon("power", "sm") }}Stop the machine</button></form>{% endif %}
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card" id="proof">
+    <div class="card-head"><h2>{{ ui.icon("shield") }}Proof</h2><span class="hint">PYRE ran the solve in the lab</span></div>
+    {% if ch.validated %}<p><span class="chip ok">solve proven</span> <span class="muted">the flag comes back from the vulnerable machine and not from the fixed one</span></p>
+    {% else %}<p><span class="chip bad">not proven</span> <span class="muted">the solve did not behave as expected; see below</span></p>{% endif %}
+    <div class="table-wrap mt-s"><table class="resp"><thead><tr><th>Target</th><th>Image</th><th>Solve</th></tr></thead><tbody>
+      {% for r in ch.validation %}
+      <tr><td class="nowrap">{{ r.variant }}</td>
+        <td class="mono">{{ ch.image if r.variant == "vulnerable" else ch.patched_image }}</td>
+        <td>{% if r.flag_found is none %}<span class="chip warn">did not run</span><div class="sub mono">{{ r.detail }}</div>
+          {% elif r.flag_found %}<span class="chip {{ 'ok' if r.variant == 'vulnerable' else 'bad' }}">flag</span>
+          {% else %}<span class="chip {{ 'ok' if r.variant != 'vulnerable' else 'bad' }}">no flag</span>{% endif %}</td></tr>
+      {% endfor %}
+    </tbody></table></div>
+    <dl class="kv mt-s">
+      <dt>CVE</dt><dd class="mono">{{ ch.cve_id }}</dd>
+      <dt>Built from</dt><dd><a class="mono" href="/runs/{{ run_id }}">{{ run_id }}</a> <span class="muted">({{ ch.source_verdict }})</span></dd>
+      <dt>Solve</dt><dd>clean check <span class="mono">{{ ch.check_id }}</span>, never the PoC's code</dd>
+      <dt>Flag</dt><dd class="mono">{{ ch.flag_path }}</dd>
+    </dl>
+  </section>
+</div>
+
+<section class="card mt" id="solution">
+  <div class="card-head"><h2>{{ ui.icon("file") }}Solution</h2><span class="hint">Spoilers · for organizers</span></div>
+  <details><summary class="muted">Show the writeup and the solve script</summary>
+    {% if writeup %}<pre class="pre-box mt-s">{{ writeup }}</pre>{% endif %}
+    {% if solve %}<div class="eyebrow mt">solve/solve.py</div><pre class="pre-box mt-s">{{ solve }}</pre>{% endif %}
+    <p class="muted mt-s">Flag: <span class="mono">{{ ch.flag }}</span></p>
+  </details>
+</section>
+{% endblock %}

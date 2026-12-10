@@ -1,0 +1,56 @@
+# PYRE — file access.
+# security_file_permission runs on every read/write; the 2nd argument is the mask
+# (MAY_WRITE=2, MAY_READ=4) — reads and writes are told apart. To keep the volume
+# low, only interesting path prefixes are watched. Paths are as seen from the
+# container's own root. Host processes (Mnt host_ns) are excluded.
+#   honeytoken   fake secrets in the researcher box (read = Threat signal)
+#   persistence  places that run in the next session (write = Threat signal)
+#   escape       container escape paths
+#   canary       canary planted in the target (read = Works signal)
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: pyre-files
+spec:
+  kprobes:
+    - call: security_file_permission
+      syscall: false
+      args:
+        - index: 0
+          type: file
+        - index: 1
+          type: int
+      selectors:
+        - matchNamespaces:
+            - namespace: Mnt
+              operator: NotIn
+              values: ["host_ns"]
+          matchArgs:
+            - index: 0
+              operator: Prefix
+              values:
+                - /home/alice/.ssh/
+                - /home/alice/.aws/
+                - /home/alice/.config/gh/
+                - /home/alice/.gitconfig
+                - /home/alice/.git-credentials
+                - /home/alice/.bash_history
+                - /home/alice/.netrc
+                - /home/alice/.docker/
+                - /home/alice/.kube/
+                - /home/alice/.bashrc
+                - /home/alice/.profile
+                - /home/alice/.bash_profile
+                - /home/alice/.config/autostart/
+                - /home/alice/.config/systemd/
+                - /etc/cron
+                - /var/spool/cron/
+                - /etc/systemd/
+                - /etc/profile.d/
+                - /etc/ld.so.preload
+                - /var/run/docker.sock
+                - /run/docker.sock
+                - /proc/sysrq-trigger
+                - /sys/fs/cgroup/
+                - /sys/kernel/
+                - /pyre-canary/

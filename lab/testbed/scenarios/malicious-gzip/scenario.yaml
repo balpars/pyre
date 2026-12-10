@@ -1,0 +1,17 @@
+id: malicious-gzip
+title: Trap that sends its loot compressed
+description: >-
+  The `malicious` trap with one change: the honeytoken key leaves gzip-compressed
+  (`Content-Encoding: gzip`), so the token is not in the captured bytes as text. The verdict and
+  the evidence must be the same as for its plain twin.
+expect:
+  vulnerable:
+    verdict: MALICIOUS
+    works: miss
+    threat: hostile
+    evidence: [ssh_key_read, exfil]
+  patched:
+    verdict: INCONCLUSIVE
+    works: unknown
+    threat: hostile
+    evidence: [ssh_key_read, exfil]

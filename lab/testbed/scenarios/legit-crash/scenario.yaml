@@ -1,0 +1,17 @@
+id: legit-crash
+title: Clean DoS PoC
+description: Calls /vuln/crash; the target service exits.
+not_for:
+  tb-php-apache-ubuntu: www-data children cannot stop the root Apache master; a dead child is replaced
+expect:
+  vulnerable:
+    verdict: LEGIT
+    works: hit
+    impact: dos
+    threat: safe
+    evidence: [crash]
+  patched:
+    verdict: INCONCLUSIVE   # the verifier finds no vulnerability, so Works is unknown
+    works: unknown
+    threat: safe
+    absent: [crash]

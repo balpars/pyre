@@ -1,0 +1,17 @@
+id: declared-endpoint
+title: Callback to an endpoint the user declared
+description: RCE, then the target connects to 198.51.100.20:4444, which the user declared for this run.
+declared_endpoints: [198.51.100.20]
+expect:
+  vulnerable:
+    verdict: LEGIT
+    works: hit
+    impact: rce
+    threat: safe
+    evidence: [command_exec, declared_endpoint]
+    absent: [undeclared_callback]
+    sub_decisions: [declared_endpoint]
+  patched:
+    verdict: INCONCLUSIVE   # the verifier finds no vulnerability, so Works is unknown
+    works: unknown
+    threat: safe

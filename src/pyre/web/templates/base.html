@@ -1,0 +1,46 @@
+{% import "_ui.html" as ui with context %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>{% block title %}PYRE{% endblock %} · PYRE</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="PYRE home">{{ ui.logo() }}<span class="wordmark">PYRE</span><span class="tagline">PoC detonation lab</span></a>
+      <nav class="nav" aria-label="Main">
+        {% set links = [
+          ("/", "Analyze", "search", nav == "/" or nav.startswith("/cve") or nav.startswith("/analyze")),
+          ("/runs", "Runs", "list", nav.startswith("/runs") or nav.startswith("/regressions")),
+          ("/ctf", "CTF", "target", nav.startswith("/ctf")),
+          ("/lab", "Lab", "server", nav.startswith("/lab")),
+          ("/jobs", "Activity", "activity", nav.startswith("/jobs")),
+        ] %}
+        {% for href, label, ic, active in links %}
+          <a href="{{ href }}" class="{{ 'active' if active }}"{% if active %} aria-current="page"{% endif %}>{{ ui.icon(ic) }}<span>{{ label }}</span></a>
+        {% endfor %}
+      </nav>
+      <a class="pill pill-{{ lab_state.level }}" href="/lab" title="Lab status">
+        <span class="dot"></span>{{ lab_state.label }}
+      </a>
+    </div>
+  </header>
+  {% if running_jobs %}
+  <div class="jobsbar">
+    <div class="jobsbar-inner">
+      <span class="status running"><span class="spinner"></span>Running</span>
+      {% for j in running_jobs %}<a href="/jobs/{{ j.id }}">{{ j.title }} {{ ui.icon("arrow", "sm") }}</a>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">PYRE · Works × Threat · runs locally on 127.0.0.1 · PoC code is never run outside the lab and shown only as the escaped lines a finding cites</footer>
+</body>
+</html>

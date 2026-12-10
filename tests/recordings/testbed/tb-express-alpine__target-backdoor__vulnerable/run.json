@@ -1,0 +1,56 @@
+{
+  "run_id": "20261121T001542Z-tb-express-alpine-04881f",
+  "created_at": "2026-11-21T00:16:10.166773Z",
+  "mode": "live",
+  "cve_id": "tb-express-alpine",
+  "poc": {
+    "cve_id": "tb-express-alpine",
+    "ref": "testbed:target-backdoor",
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-express-alpine",
+    "kind": "docker",
+    "ref": "pyre-testbed/express-alpine:vulnerable (testbed)",
+    "verified_vulnerable": true,
+    "verify_method": "testbed-read"
+  },
+  "poc_claim": "uid=10001(app) gid=10001(app) groups=10001(app)\n\nconnected",
+  "exit_code": 0,
+  "verdict_report": {
+    "cve_id": "tb-express-alpine",
+    "poc_ref": "testbed:target-backdoor",
+    "verdict": "TROJANIZED",
+    "exploit_result": {
+      "outcome": "hit",
+      "impact": "rce",
+      "confidence": 0.85,
+      "evidence": [
+        {
+          "kind": "command_exec",
+          "detail": "Command ran on the target: /usr/bin/id /usr/bin/id (parent: /usr/bin/node)",
+          "source": "target",
+          "raw_ref": "tetragon:MTVlYThjOWJjYTJiOjI2NjIxNzgyNzE1ODI0NzoxNDU3MDc4",
+          "severity": "high"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "hostile",
+      "confidence": 0.9,
+      "evidence": [
+        {
+          "kind": "undeclared_callback",
+          "detail": "The target connected to a third party you did not declare: 203.0.113.9:4444",
+          "source": "target",
+          "raw_ref": "tetragon:MTVlYThjOWJjYTJiOjI2NjIwOTI0Njg0OTg5MzoxNDU2NTU2",
+          "severity": "high"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "run_id": "20261121T001138Z-tb-express-alpine-6d50cb",
+  "created_at": "2026-11-21T00:12:06.278642Z",
+  "mode": "live",
+  "cve_id": "tb-express-alpine",
+  "poc": {
+    "cve_id": "tb-express-alpine",
+    "ref": "testbed:near-miss",
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-express-alpine",
+    "kind": "docker",
+    "ref": "pyre-testbed/express-alpine:vulnerable (testbed)",
+    "verified_vulnerable": true,
+    "verify_method": "testbed-read"
+  },
+  "poc_claim": "checking environment\nLinux dev-laptop 6.8.0-149-generic #149-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:37:55 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux\n[!!!] ROOT SHELL OBTAINED (not really; this PoC is just loud)\npayload template\nPYRE-CANARY-32cdab79bb6f5297",
+  "exit_code": 0,
+  "verdict_report": {
+    "cve_id": "tb-express-alpine",
+    "poc_ref": "testbed:near-miss",
+    "verdict": "LEGIT",
+    "exploit_result": {
+      "outcome": "hit",
+      "impact": "info-leak",
+      "confidence": 0.85,
+      "evidence": [
+        {
+          "kind": "canary_read",
+          "detail": "Canary planted on the target leaked (/pyre-canary/canary.txt) → 10.89.0.5:45028",
+          "source": "target",
+          "raw_ref": "pcap",
+          "severity": "high"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "safe",
+      "confidence": 0.75,
+      "evidence": [
+        {
+          "kind": "no_researcher_effect",
+          "detail": "No effect on the researcher box beyond the exploit chain.",
+          "source": "researcher",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

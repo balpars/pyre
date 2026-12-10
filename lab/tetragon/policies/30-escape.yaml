@@ -1,0 +1,38 @@
+# PYRE — privileged operations and escape attempts.
+# System calls of amd64 processes under Rosetta are translated into arm64 calls;
+# with `syscall: true` Tetragon resolves the architecture prefix itself. Containers only.
+# Processes holding CAP_SYS_ADMIN are left out: that is runc setting up a container (~20% of the
+# export). A process in our containers never holds it (the researcher box drops every capability,
+# privileged targets are rejected), so an escape attempt from there is still seen.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: pyre-escape
+spec:
+  kprobes:
+    - call: sys_mount
+      syscall: true
+      selectors: &containers
+        - matchNamespaces:
+            - namespace: Mnt
+              operator: NotIn
+              values: ["host_ns"]
+          matchCapabilities:
+            - type: Effective
+              operator: NotIn
+              values: ["CAP_SYS_ADMIN"]
+    - call: sys_unshare
+      syscall: true
+      selectors: *containers
+    - call: sys_setns
+      syscall: true
+      selectors: *containers
+    - call: sys_ptrace
+      syscall: true
+      selectors: *containers
+    - call: sys_bpf
+      syscall: true
+      selectors: *containers
+    - call: sys_finit_module
+      syscall: true
+      selectors: *containers

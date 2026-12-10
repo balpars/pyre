@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Runs{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">History</div>
+    <h1>Runs</h1>
+    <div class="sub">Every detonation and recorded sample, newest first. Open one for its evidence, timeline and artifacts.</div>
+  </div>
+  <a class="btn btn-ghost" href="/regressions" title="Runs whose corner is different under the current rules">{{ ui.icon("replay", "sm") }}Changed verdicts</a>
+</div>
+
+<div class="tiles">
+  <a class="tile t-all {{ 'active' if not selected }}" href="/runs"><span class="n">{{ counts.values()|sum }}</span><span class="l">ALL</span></a>
+  {% for v in Verdict %}
+  <a class="tile t-{{ v.value }} {{ 'active' if selected == v }}" href="/runs?verdict={{ v.value }}"><span class="n">{{ counts.get(v, 0) }}</span><span class="l">{{ v.value }}</span></a>
+  {% endfor %}
+</div>
+
+<section class="card flush mt">
+  {% if records %}
+  <div class="table-wrap">
+    <table class="resp">
+      <thead><tr><th>Verdict</th><th>CVE</th><th>PoC</th><th>Mode</th><th>Axes</th><th>When</th></tr></thead>
+      <tbody>{{ ui.run_rows(records) }}</tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-foot">{{ ui.empty("list", "No runs match." if selected else "No runs yet. Analyze a CVE or run a recorded sample.") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

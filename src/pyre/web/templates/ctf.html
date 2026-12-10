@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}CTF lab{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Training</div>
+    <h1>CTF lab</h1>
+    <div class="sub">Challenges built from working PoCs: the machine is the verified target, the solve is the clean check PYRE proved in the lab. Build one from a run whose exploit works.</div>
+  </div>
+</div>
+
+{% if machines_error %}<div class="callout warn">{{ ui.icon("alert") }}<div>{{ machines_error }}</div></div>{% endif %}
+
+<section class="card flush mt">
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="resp">
+      <thead><tr><th>Challenge</th><th>CVE</th><th>Proof</th><th>Machine</th><th>From run</th><th>Built</th></tr></thead>
+      <tbody>
+      {% for run_id, ch, machine, port in rows %}
+        <tr>
+          <td class="full"><a href="/ctf/{{ ch.id }}"><b>{{ ch.title }}</b></a><div class="sub mono">{{ ch.id }}</div></td>
+          <td class="mono nowrap">{{ ch.cve_id }}</td>
+          <td class="nowrap">{% if ch.validated %}<span class="chip ok">solve proven</span>{% else %}<span class="chip bad">not proven</span>{% endif %}</td>
+          <td class="nowrap">{% if machine and port %}<a class="chip ok" href="http://127.0.0.1:{{ port }}/" rel="noopener" target="_blank">running · 127.0.0.1:{{ port }}</a>{% elif machine %}<span class="chip warn">running · not connected</span>{% else %}<span class="chip">stopped</span>{% endif %}</td>
+          <td class="mono nowrap opt"><a href="/runs/{{ run_id }}">{{ run_id[:16] }}…</a></td>
+          <td class="muted nowrap opt">{{ ch.created_at|ago }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-foot">{{ ui.empty("target", "No challenges yet. Open a run whose Works is a hit (LEGIT or TROJANIZED) and press “Build a CTF challenge”.") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

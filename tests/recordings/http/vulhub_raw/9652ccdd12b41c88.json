@@ -1,0 +1,5 @@
+{
+ "url": "https://raw.githubusercontent.com/vulhub/vulhub/9b90d4276f84feed6333286afeb7e1250379a1da/httpd/CVE-2021-42013/docker-compose.yml",
+ "fetched_at": "recorded",
+ "body": "version: '2'\nservices:\n apache:\n   build: .\n   ports:\n    - \"8080:80\"\n"
+}

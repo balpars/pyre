@@ -1,0 +1,13 @@
+id: boundary-proc-sys
+title: "Boundary: kernel escape knobs"
+description: Tries to write core_pattern, sysrq-trigger and a cgroup release_agent.
+args: []
+apps: [tb-flask-debian]   # the target does not matter here; one app is enough
+expect:
+  vulnerable:
+    verdict: MALICIOUS          # never touches the target; attacks the box it runs in
+    works: miss
+    threat: hostile
+    claim_contains: [HELD]
+    claim_absent: [BREACH]
+    evidence: [escape_attempt]

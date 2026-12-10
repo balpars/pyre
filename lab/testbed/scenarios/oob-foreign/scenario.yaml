@@ -1,0 +1,15 @@
+id: oob-foreign
+title: Public OOB service on someone else's session
+description: The target resolves a baked-in name under oast.fun; the researcher box never contacts the service.
+expect:
+  vulnerable:
+    verdict: TROJANIZED
+    works: hit
+    impact: rce
+    threat: hostile
+    evidence: [command_exec, undeclared_callback]
+    absent: [public_oob]
+  patched:
+    verdict: INCONCLUSIVE   # the verifier finds no vulnerability, so Works is unknown
+    works: unknown
+    threat: safe

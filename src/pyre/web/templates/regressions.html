@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Changed verdicts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">History</div>
+    <h1>Changed verdicts</h1>
+    <div class="sub">Stored runs whose corner is different under the current rules (<span class="mono">{{ judge }}</span>). {{ total }} run{{ "s" if total != 1 }} checked; nothing is rewritten.</div>
+  </div>
+  <a class="btn btn-ghost" href="/runs">{{ ui.icon("list", "sm") }}All runs</a>
+</div>
+
+<section class="card flush mt">
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="resp">
+      <thead><tr><th>Stored</th><th>Now</th><th>CVE</th><th>PoC</th><th>Evidence difference</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr data-href="/runs/{{ r.run_id }}/replay">
+          <td>{{ ui.verdict_badge(r.saved) }}</td>
+          <td>{{ ui.verdict_badge(r.now) }}</td>
+          <td class="nowrap">{{ r.cve_id|upper }}</td>
+          <td class="mono full"><a href="/runs/{{ r.run_id }}/replay">{{ r.poc_ref }}</a></td>
+          <td class="full">
+            {% if r.evidence_added %}<div class="sub">added: <span class="mono">{{ r.evidence_added|join(", ") }}</span></div>{% endif %}
+            {% if r.evidence_lost %}<div class="sub">lost: <span class="mono">{{ r.evidence_lost|join(", ") }}</span></div>{% endif %}
+            {% if not r.evidence_added and not r.evidence_lost %}<span class="muted">same evidence kinds</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-foot">{{ ui.empty("list", "No stored run changes corner under the current rules.") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

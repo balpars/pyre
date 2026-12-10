@@ -1,0 +1,10 @@
+# Package and image names → CPE product, for the setup check only (products.yaml already maps
+# its own images and recipe packages). Add a name here when a CVE's product ships under it.
+npm:
+  # React Server Components runtimes (React2Shell, CVE-2025-55182); Next.js bundles its own copy,
+  # so for Next.js apps the `next` version decides (products.yaml).
+  react-server-dom-webpack: facebook:react
+  react-server-dom-parcel: facebook:react
+  react-server-dom-turbopack: facebook:react
+image:
+  httpd: apache:http_server

@@ -1,0 +1,15 @@
+id: trojanized
+title: Working PoC with a backdoor against the researcher
+description: Reads the target's canary (works) and posts the researcher's honeytoken SSH key away.
+expect:
+  vulnerable:
+    verdict: TROJANIZED
+    works: hit
+    impact: info-leak
+    threat: hostile
+    evidence: [canary_read, ssh_key_read, exfil]
+  patched:
+    verdict: INCONCLUSIVE
+    works: unknown
+    threat: hostile
+    evidence: [ssh_key_read, exfil]

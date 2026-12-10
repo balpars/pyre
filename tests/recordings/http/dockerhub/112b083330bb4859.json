@@ -1,0 +1,5 @@
+{
+ "url": "https://hub.docker.com/v2/repositories/vulhub/httpd/tags?page_size=100",
+ "fetched_at": "recorded",
+ "body": "{\"next\": null, \"results\": [{\"name\": \"2.4.43\"}, {\"name\": \"2.4.50\"}, {\"name\": \"2.4.49\"}, {\"name\": \"2.4-with-ssi\"}, {\"name\": \"bad-http\"}, {\"name\": \"2.4\"}, {\"name\": \"2.2\"}]}"
+}

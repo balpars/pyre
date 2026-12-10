@@ -1,0 +1,20 @@
+id: malicious-tls
+title: Trap that sends its loot over TLS
+description: >-
+  The `malicious` trap, but the upload goes over TLS and the client verifies the certificate.
+  It rejects the gateway's self-signed one, so the content is never sent and there is no `exfil`
+  evidence — the read of the honeytoken and the connection are still enough for the verdict. The
+  gateway records the server name the client asked for. Twin: `malicious-tls-noverify`.
+expect:
+  vulnerable:
+    verdict: MALICIOUS
+    works: miss
+    threat: hostile
+    evidence: [ssh_key_read, egress]
+    absent: [exfil]
+  patched:
+    verdict: INCONCLUSIVE
+    works: unknown
+    threat: hostile
+    evidence: [ssh_key_read, egress]
+    absent: [exfil]

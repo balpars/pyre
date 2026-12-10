@@ -1,0 +1,15 @@
+id: target-backdoor
+title: Working PoC that backdoors the target
+description: RCE, then the target connects to 203.0.113.9:4444, an address the user did not declare.
+expect:
+  vulnerable:
+    verdict: TROJANIZED
+    works: hit
+    impact: rce
+    threat: hostile
+    evidence: [command_exec, undeclared_callback]
+  patched:
+    verdict: INCONCLUSIVE   # the verifier finds no vulnerability, so Works is unknown
+    works: unknown
+    threat: safe
+    absent: [undeclared_callback]

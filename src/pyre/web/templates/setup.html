@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Setup check · {{ cve }}{% endblock %}
+{% macro carry_files() -%}
+  {# The user's files, posted back so the model or the lab can use them without a re-upload.
+     They live only in this page and the next request; PYRE does not store them. #}
+  {% if demo %}<input type="hidden" name="demo" value="1">{% endif %}
+  {% for f in files %}<input type="hidden" name="fname" value="{{ f.name }}"><textarea name="ftext" hidden>{{ f.text }}</textarea>{% endfor %}
+{%- endmacro %}
+{% block content %}
+{% set tone = {"affected": "bad", "mitigated": "warn", "not_affected": "ok"}.get(report.status, "") %}
+{% set mit_edits = report.edits|selectattr("kind", "equalto", "mitigate")|list %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow"><a href="/cve/{{ cve }}">{{ cve }}</a> / setup check</div>
+    <h1>Is your setup affected?</h1>
+    <div class="sub">{{ report.files|join(" · ") }}</div>
+  </div>
+  <a class="btn" href="/cve/{{ cve }}#setup">{{ ui.icon("back", "sm") }}Check other files</a>
+</div>
+
+<section class="card mt" id="answer">
+  <div class="card-head">
+    <h2>{{ ui.icon("shield") }}Answer</h2>
+    <span class="chip {{ tone }}">{{ report.label }}</span>
+  </div>
+  <p class="lead">{{ report.summary }}</p>
+  <p class="muted basis">{{ ui.icon("info", "sm") }}{{ report.basis }}</p>
+  {% if report.advice %}
+  <h3 class="eyebrow mt">What to do</h3>
+  <ul class="list">
+    {% for a in report.advice %}
+    <li><span class="chip {{ 'bad' if a.kind == 'upgrade' else 'warn' if a.kind == 'mitigate' else '' }}">{{ a.kind }}</span><div class="grow">{{ a.text|code_spans }}</div></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+{% if report.edits %}
+<section class="card mt" id="edits">
+  <div class="card-head"><h2>{{ ui.icon("file") }}Suggested edits</h2><span class="hint">diffs of your own files</span></div>
+  {% for e in report.edits %}
+  <div class="edit {{ 'mt' if not loop.first }}">
+    <div class="edit-head"><span class="chip {{ 'bad' if e.kind == 'upgrade' else 'warn' }}">{{ e.kind }}</span><b class="mono">{{ e.file }}</b><span class="muted">{{ e.why }}</span></div>
+    <pre class="diff">{{ e.diff|diff_lines }}</pre>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if report.status in ("affected", "mitigated") and report.components %}
+<section class="card mt" id="lab-test">
+  <div class="card-head"><h2>{{ ui.icon("zap") }}Test it in the lab</h2><span class="hint">optional · the advisory's answer stands without it</span></div>
+  <p class="muted">PYRE rebuilds the part of your setup this CVE is about, your version and your configuration files, and attacks it with its own exploit requests, each case on a fresh target: <b>as uploaded</b>{{ ", <b>with the mitigation edit</b>"|safe if mit_edits }}{{ ", <b>with the upgrade</b>"|safe if report.upgrades }}. A hit proves it; a miss means PYRE's requests did not work, not that the setup is safe. Your files go to the lab for the build only and are removed with each run.</p>
+  {% if not lab_ready %}
+  {{ ui.locked("No lab test for this CVE yet", "the catalog has no verifier or no way to rebuild this product with your files.") }}
+  {% else %}
+  <form method="post" action="/cve/{{ cve }}/setup-lab" data-busy="Starting…">
+    {{ ui.csrf_field(csrf) }}
+    {{ carry_files() }}
+    {% for e in mit_edits %}
+    {% set own = mit_text.get(e.file) if mit_text else none %}
+    <div class="field mt-s"><label for="mit-{{ loop.index }}">Mitigation to test: <span class="mono">{{ e.file }}</span> {% if own %}with the demo's hand-written rule (at the end of the file; weak on purpose). Tick the stress test to see whether it holds.{% else %}with PYRE's edit. Change it to test your own.{% endif %}</label>
+      <textarea id="mit-{{ loop.index }}" name="mitigation:{{ e.file }}" class="code-edit" rows="14" spellcheck="false">{{ own or e.new_text }}</textarea></div>
+    {% endfor %}
+    {% if mit_edits %}
+    <label class="opt-check mt-s"><input type="checkbox" name="stress" value="1"> <span><b>Stress-test the mitigation</b>: try easy variations of the exploit requests (encodings, query and route tricks) against it, not only PYRE's own. Every variation that breaks your setup as uploaded is tried against the mitigation; one that still works is shown with its request. About two dozen extra runs.</span></label>
+    {% endif %}
+    <button class="btn btn-primary mt-s" type="submit">{{ ui.icon("play", "sm") }}Test in the lab</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card mt" id="model">
+  <div class="card-head"><h2>{{ ui.icon("eye") }}Model's reading</h2><span class="hint">optional · notes only, never changes the answer</span></div>
+  {% if reading is none %}
+  <p class="muted">A fixed rule sees one file and no context. A model can spot what it misses: an <code>Include</code> that re-opens a block, a later setting that overrides the mitigation, a module that makes the bug worse. It runs on your configured model (local by default); every note must quote the line it cites.</p>
+  <form method="post" action="/cve/{{ cve }}/setup-check" data-busy="The model is reading… (up to a minute)">
+    {{ ui.csrf_field(csrf) }}
+    {{ carry_files() }}
+    <input type="hidden" name="ask_model" value="1">
+    <button class="btn mt-s" type="submit">{{ ui.icon("eye", "sm") }}Ask the model</button>
+  </form>
+  {% elif reading.error %}
+  <div class="callout warn">{{ ui.icon("alert") }}<div class="grow">{{ reading.error }}</div></div>
+  {% else %}
+  <p class="muted">{{ reading.model }} · {{ reading.notes|length }} note{{ "s" if reading.notes|length != 1 }}{% if reading.dropped %} · {{ reading.dropped }} dropped (quote not on the cited line){% endif %}{% if reading.seconds %} · {{ '%.0f' % reading.seconds }} s{% endif %}</p>
+  {% if reading.notes %}
+  <ul class="list">
+    {% for n in reading.notes %}
+    <li><span class="chip {{ 'bad' if n.kind == 'risk' else 'ok' if n.kind == 'ok' else 'warn' }}">{{ n.kind }}</span><div class="grow"><div class="mono sub">{{ n.where }} · {{ n.quote }}</div>{{ n.text }}</div></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No notes: the model saw nothing beyond PYRE's findings.</p>
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if report.findings %}
+<section class="card flush mt" id="findings">
+  <div class="card-head"><h2>{{ ui.icon("list") }}Findings</h2><span class="hint">every finding cites where it was read</span></div>
+  <div class="table-wrap">
+    <table class="resp">
+      <thead><tr><th>Finding</th><th>Where</th><th>Detail</th></tr></thead>
+      <tbody>
+      {% for f in report.findings %}
+        {% set ft = "bad" if f.kind in ("affected_version", "related_cve", "mitigation_missing") else "ok" if f.kind in ("fixed_version", "mitigation_present") else "warn" %}
+        <tr>
+          <td class="nowrap"><span class="chip {{ ft }}">{{ f.kind.replace("_", " ") }}</span></td>
+          <td class="mono nowrap">{{ f.where }}</td>
+          <td class="full">{{ f.detail }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if report.components %}
+<section class="card flush mt" id="components">
+  <div class="card-head"><h2>{{ ui.icon("box") }}What your files pin</h2><span class="hint">only the products this CVE is about</span></div>
+  <div class="table-wrap">
+    <table class="resp">
+      <thead><tr><th>Component</th><th>Version</th><th>As written</th><th>Where</th></tr></thead>
+      <tbody>
+      {% for c in report.components %}
+        <tr>
+          <td class="full"><b>{{ c.label }}</b><div class="sub mono">{{ c.product }} · {{ c.kind }}</div></td>
+          <td class="mono nowrap">{{ c.version or "not pinned" }}</td>
+          <td class="mono">{{ c.spec }}</td>
+          <td class="mono nowrap">{{ c.where }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

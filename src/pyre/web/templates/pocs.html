@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}PoCs · {{ cve }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow"><a href="/">Analyze</a> / <a href="/cve/{{ cve }}">{{ cve }}</a> / PoCs</div>
+    <h1>PoC candidates</h1>
+    <div class="sub">Metadata from GitHub and Exploit-DB only — no code is downloaded. Stars are shown for context and never count toward a verdict; a popular PoC can still be a trap.</div>
+  </div>
+  <div class="actions">
+    <a class="btn btn-ghost" href="/cve/{{ cve }}">{{ ui.icon("back", "sm") }}Back to {{ cve }}</a>
+  </div>
+</div>
+
+{% if error %}
+  <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>Search failed.</b><pre>{{ error }}</pre></div></div>
+{% endif %}
+
+{% if result %}
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-head"><h2>{{ ui.icon("database") }}Sources</h2><span class="hint">{{ result.candidates|length }} candidates</span></div>
+    <div class="chips">
+      {% for name, st in result.sources.items() %}
+        <span class="chip {{ 'ok' if st == 'ok' else 'bad' }}" title="{{ st }}">{{ name }} · {{ "ok" if st == "ok" else "error" }}</span>
+      {% endfor %}
+    </div>
+    {% for name, st in result.sources.items() if st != "ok" %}<p class="muted mt-s">{{ name }}: {{ st }}</p>{% endfor %}
+    <p class="muted mt-s">Searched {{ result.searched_at|ago }}. Results are cached for a day.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>{{ ui.icon("zap") }}Auto-pick</h2><span class="hint">filters, no judgement</span></div>
+    <form method="post" action="/cve/{{ cve }}/pocs/select" class="fields" data-busy="Saving…">
+      {{ ui.csrf_field(csrf) }}<input type="hidden" name="mode" value="auto">
+      <div class="field"><label for="max">Max PoCs</label><input id="max" type="number" name="max" value="5" min="1" max="50"></div>
+      <div class="field"><label for="min_stars">Min stars (GitHub)</label><input id="min_stars" type="number" name="min_stars" value="0" min="0"></div>
+      <div class="field"><label for="lang">Language</label>
+        <select id="lang" name="lang"><option value="">any</option>{% for l in languages %}<option value="{{ l }}">{{ l }}</option>{% endfor %}</select></div>
+      <button class="btn" type="submit">Auto-pick</button>
+    </form>
+  </section>
+</div>
+
+<form method="post" action="/cve/{{ cve }}/pocs/select" data-pick data-busy="Saving…">
+  {{ ui.csrf_field(csrf) }}<input type="hidden" name="mode" value="manual">
+  <section class="card flush mt">
+    <div class="card-head">
+      <h2>{{ ui.icon("list") }}Candidates</h2>
+      <input type="search" placeholder="Filter by name, language, text…" aria-label="Filter candidates" data-filter>
+    </div>
+    {% if result.candidates %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th><input type="checkbox" data-pick-all aria-label="Select all visible"></th><th>Candidate</th><th>Lang</th><th class="right">★</th><th>Updated</th><th>Description</th></tr></thead>
+        <tbody>
+        {% for c in result.candidates %}
+          <tr data-row class="{{ 'picked' if c.id in chosen }}">
+            <td><input type="checkbox" name="ids" value="{{ c.id }}" {{ "checked" if c.id in chosen }} aria-label="Select {{ c.name }}"></td>
+            <td>
+              <a class="link mono" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.name }}</a>
+              <div class="sub">{% if c.source == "github" %}{{ ui.icon("github", "sm") }} GitHub{% else %}{{ ui.icon("database", "sm") }} Exploit-DB{% endif %}{% if c.archived %} · <span class="warn">archived</span>{% endif %}{% if c.related_cves %} · also {{ c.related_cves|join(", ") }}{% endif %}</div>
+            </td>
+            <td class="nowrap">{{ c.language or "—" }}</td>
+            <td class="right mono">{{ c.stars if c.stars is not none else "—" }}</td>
+            <td class="nowrap muted">{{ (c.updated_at or "")[:10] or "—" }}</td>
+            <td><div class="desc">{{ c.description or "—" }}</div></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="card-foot">{{ ui.empty("search", "No candidates found for this CVE.") }}</div>
+    {% endif %}
+  </section>
+  <div class="selbar">
+    <span><span class="count" data-pick-count>{{ chosen|length }}</span> selected for testing</span>
+    <div class="actions">
+      <span class="chip warn">{{ ui.icon("lock", "sm") }}Fetching needs your approval</span>
+      <button class="btn btn-primary" type="submit">{{ ui.icon("check", "sm") }}Save selection</button>
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

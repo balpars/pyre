@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ job.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow"><a href="/jobs">Activity</a> / {{ job.label }}</div>
+    <h1>{{ job.title }}</h1>
+    <div class="sub">
+      <span class="status {{ job.status }}" data-status>
+        {% if job.status == "running" %}<span class="spinner"></span>running{% elif job.status == "done" %}{{ ui.icon("check", "sm") }}done{% else %}{{ ui.icon("x", "sm") }}failed{% endif %}
+      </span>
+      · <span data-elapsed>{{ '%.0f' % job.seconds }} s</span>
+      · started {{ job.started|when }}
+    </div>
+  </div>
+  <div class="actions">
+    {% if job.cve %}<a class="btn btn-ghost" href="/cve/{{ job.cve }}">{{ ui.icon("back", "sm") }}{{ job.cve }}</a>{% endif %}
+    <a class="btn {{ 'btn-primary' if job.status == 'done' else '' }} {{ 'hide' if not job.link }}" href="{{ job.link or '#' }}" data-result-link>{{ "Open verdict" if job.kind == "detonate" else "Continue" }} {{ ui.icon("arrow", "sm") }}</a>
+  </div>
+</div>
+
+<div data-job
+     data-stream="/jobs/{{ job.id }}/events"
+     data-started="{{ job.started }}"
+     data-kind="{{ job.kind }}"
+     data-finished="{{ '1' if job.status != 'running' else '' }}">
+
+  <div class="callout bad {{ 'hide' if not job.error }}" data-error>{{ ui.icon("alert") }}<div class="grow"><b>Failed.</b><pre data-error-text>{{ job.error or "" }}</pre></div></div>
+
+  {% if job.kind == "detonate" %}
+  <section class="card mt">
+    <div class="card-head"><h2>{{ ui.icon("zap") }}Lifecycle</h2><span class="hint mono" data-run-id></span></div>
+    <div class="stages">
+      {% for key, label in [("target", "Plan target"), ("collect_poc", "Prepare PoC"), ("detonate", "Detonate"), ("exploit_check", "Works check"), ("threat_check", "Threat check"), ("verdict", "Verdict")] %}
+      <div class="stage" data-stage="{{ key }}"><span class="num">{{ loop.index }}</span><span class="label">{{ label }}</span></div>
+      {% endfor %}
+    </div>
+    <div class="callout mt {{ 'hide' }}" data-verdict-box>{{ ui.icon("check") }}<div class="grow">Verdict: <span data-verdict></span> <span class="muted" data-verdict-axes></span></div></div>
+  </section>
+
+  <section class="card mt">
+    <div class="card-head"><h2>{{ ui.icon("activity") }}Live telemetry</h2>
+      <div class="chips"><span class="chip target">target</span><span class="chip researcher">researcher box</span></div></div>
+    <ul class="live-feed" data-feed></ul>
+  </section>
+  {% endif %}
+
+  {% if handle %}<section class="card mt"><div class="card-head"><h2>{{ ui.icon("target") }}Target is up</h2></div>{{ ui.handle_view(handle) }}</section>{% endif %}
+  {% if setup_lab %}
+  <section class="card mt" id="setup-lab">
+    <div class="card-head"><h2>{{ ui.icon("zap") }}Your setup in the lab</h2><span class="hint mono">{{ setup_lab.component }}</span></div>
+    {% set first = setup_lab.cases[0] if setup_lab.cases else none %}
+    {% set confirmed = first and first.outcome and first.outcome.value == "hit" %}
+    <div class="callout {{ 'bad' if confirmed else 'warn' }}">{{ ui.icon("alert" if confirmed else "info") }}<div class="grow">{{ setup_lab.summary }}</div></div>
+    <div class="table-wrap mt-s">
+      <table class="resp">
+        <thead><tr><th>Case</th><th>Built</th><th>Result</th><th>Meaning</th></tr></thead>
+        <tbody>
+        {% for c in setup_lab.cases %}
+          {% set hit = c.outcome and c.outcome.value == "hit" %}
+          <tr>
+            <td class="nowrap"><b>{{ c.title }}</b>{% if c.edited %}<div class="sub">your own edit</div>{% endif %}</td>
+            <td class="mono">{{ c.image }}{% if c.config_files %}<div class="sub">+ {{ c.config_files|join(", ") }}</div>{% endif %}</td>
+            <td class="nowrap">{% if c.error %}<span class="chip warn">not tested</span>{% elif hit %}<span class="chip bad">exploitable</span>{% elif c.outcome and c.outcome.value == "miss" %}<span class="chip ok">exploit failed</span>{% else %}<span class="chip warn">unknown</span>{% endif %}</td>
+            <td class="full">{{ c.meaning }}{% if c.run_id %}<div class="sub mono">{{ c.run_id }}</div>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% set st = setup_lab.stress %}
+    {% if st %}
+    <h3 class="mt">Mitigation stress test</h3>
+    <div class="callout {{ 'bad' if st.got_through else 'warn' if st.skipped or st.failed else 'ok' }}">{{ ui.icon("alert" if st.got_through else "info") }}<div class="grow">{{ st.summary }}</div></div>
+    {% if not st.skipped %}
+    <div class="table-wrap mt-s">
+      <table class="resp">
+        <thead><tr><th>Variation</th><th>Against your mitigation</th><th>Request</th></tr></thead>
+        <tbody>
+        {% for h in st.got_through %}
+          <tr><td class="nowrap"><b>{{ h.name }}</b><div class="sub">{{ h.source }}</div></td><td><span class="chip bad">got through</span></td>
+            <td class="full mono">{% for r in h.requests %}<div>{{ r.method }} {{ r.path }}</div>{% for k, v in (r.headers or {}).items() %}<div class="sub">{{ k }}: {{ v }}</div>{% endfor %}{% endfor %}{% if h.run_id %}<div class="sub">{{ h.run_id }}</div>{% endif %}</td></tr>
+        {% endfor %}
+        {% for n in st.held %}<tr><td class="nowrap">{{ n }}</td><td><span class="chip ok">stopped</span></td><td class="full"></td></tr>{% endfor %}
+        {% for n in st.failed %}<tr><td class="nowrap">{{ n }}</td><td><span class="chip warn">not tested</span></td><td class="full"></td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted mt-s">{{ st.reached|length }} of {{ st.tried }} variations broke your setup as uploaded; only those were tried against the mitigation. <code>{canary}</code> is PYRE's planted canary file: every variation reads only that.</p>
+    {% endif %}
+    {% endif %}
+    <p class="muted mt-s">Each case: a fresh target, PYRE's {{ setup_lab.requests }} exploit request{{ "s" if setup_lab.requests != 1 }}, judged from what happened on the target (never from a response). "Exploit failed" means PYRE's requests did not work, not that the setup is safe.</p>
+  </section>
+  {% endif %}
+  {% if report %}<section class="card mt"><div class="card-head"><h2>{{ ui.icon("shield") }}Lab check</h2></div>{{ ui.doctor_grid(report) }}</section>{% endif %}
+
+  <section class="card mt">
+    <div class="card-head"><h2>{{ ui.icon("terminal") }}Output</h2><span class="hint">{{ "lab lifecycle log" if job.kind == "detonate" else "command output" }}</span></div>
+    <pre class="console" data-log></pre>
+  </section>
+</div>
+{% endblock %}

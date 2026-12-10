@@ -1,0 +1,334 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ cve }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow"><a href="/">Analyze</a> / CVE workspace</div>
+    <h1 class="mono">{{ cve }}</h1>
+    <div class="sub">
+      {% if ctx %}
+        {% if ctx.primary_product %}<span class="chip mono">{{ ctx.primary_product }}</span>{% endif %}
+        {% for c in ctx.vuln_classes %}<span class="chip ember">{{ c }}</span> {% endfor %}
+        {% for c in ctx.cwes %}<span class="chip">{{ c }}</span> {% endfor %}
+        {% if ctx.published %}<span class="muted">published {{ ctx.published[:10] }}</span>{% endif %}
+      {% else %}Could not gather CVE data.{% endif %}
+    </div>
+  </div>
+  <div class="actions">
+    <a class="btn btn-ghost" href="https://nvd.nist.gov/vuln/detail/{{ cve }}" target="_blank" rel="noopener noreferrer">NVD {{ ui.icon("external", "sm") }}</a>
+    <a class="btn" href="/cve/{{ cve }}/pocs" data-busy-link="Searching…">{{ ui.icon("github", "sm") }}Find PoCs</a>
+    {% if detonating %}
+      <a class="btn btn-primary" href="/jobs/{{ detonating.id }}"><span class="spinner"></span>Detonation running</a>
+    {% else %}
+      <form method="post" action="/cve/{{ cve }}/detonate" data-busy="Starting…">
+        {{ ui.csrf_field(csrf) }}
+        <button class="btn btn-primary" type="submit" {{ "disabled" if not can_detonate }} title="{{ 'Run the full lab lifecycle with a harmless null PoC' if can_detonate else 'Needs a running lab VM and a ready target plan' }}">{{ ui.icon("zap", "sm") }}Detonate · null PoC</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+{{ ui.steps_rail(steps, cve) }}
+
+<div class="grid grid-main">
+  <div class="stack">
+
+    {# ---------------------------------------------------------------- context #}
+    <section class="card" id="context">
+      <div class="card-head">
+        <h2>{{ ui.icon("database") }}CVE context</h2>
+        {% if ctx %}<div class="chips">{% for name, s in ctx.sources.items() %}<span class="chip {{ 'ok' if s.status == 'ok' else ('warn' if s.status == 'not_found' else 'bad') }}" title="{{ s.detail }}">{{ name }} · {{ s.status }}</span>{% endfor %}</div>{% endif %}
+      </div>
+      {% if ctx_error %}
+        <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>Could not gather CVE data.</b><pre>{{ ctx_error }}</pre></div></div>
+      {% elif ctx %}
+        <p class="prose">{{ ctx.summary or "No description." }}</p>
+
+        <div class="section-title">Affected versions</div>
+        {% if ctx.affected %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Product</th><th>Range</th><th>Source</th></tr></thead>
+            <tbody>
+            {% for prod in ctx.products %}{% for r in ctx.ranges_for(prod) %}
+              <tr><td class="mono">{{ prod }}</td><td class="mono">{{ r.describe().removeprefix(prod).strip() }}</td><td><span class="chip">{{ r.source }}</span></td></tr>
+            {% endfor %}{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}<p class="muted">No version ranges found.</p>{% endif %}
+
+        {% if ctx.fixed_versions %}
+        <div class="section-title">Fixed in</div>
+        <div class="chips">{% for prod, vers in ctx.fixed_versions.items() %}{% for v in vers %}<span class="chip ok mono">{{ prod }} {{ v }}</span>{% endfor %}{% endfor %}</div>
+        {% endif %}
+
+        {% if ctx.related %}
+        <div class="section-title">Related CVEs</div>
+        <ul class="list">
+          {% for rel in ctx.related %}
+          <li><div class="grow"><a class="link mono" href="/cve/{{ rel.cve_id }}">{{ rel.cve_id }}</a>
+            <span class="chip {{ 'warn' if rel.relation == 'incomplete_fix_of' else '' }}">{{ "incomplete fix" if rel.relation == "incomplete_fix_of" else "mentioned" }}</span>
+            <div class="muted">{{ rel.summary[:180] }}{% if rel.summary|length > 180 %}…{% endif %}</div></div></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+
+        {% if ctx.mitigations %}
+        <div class="section-title">Configuration and mitigations</div>
+        <ul class="bullets">{% for m in ctx.mitigations %}<li>{{ m }}</li>{% endfor %}</ul>
+        {% endif %}
+
+        {% if ctx.conflicts %}
+        <div class="section-title">Source conflicts</div>
+        {% for c in ctx.conflicts %}<div class="callout warn">{{ ui.icon("alert") }}<div class="grow">{{ c }}</div></div>{% endfor %}
+        {% endif %}
+      {% endif %}
+    </section>
+
+    {# ---------------------------------------------------------------- target plan #}
+    <section class="card" id="target">
+      <div class="card-head">
+        <h2>{{ ui.icon("target") }}Target plan</h2>
+        {% if plan %}<span class="chip {{ 'ok' if plan.status == 'ready' else 'warn' }}">{{ plan.status }}</span>{% endif %}
+      </div>
+      {% if plan_error %}
+        <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>Could not build a target plan.</b><pre>{{ plan_error }}</pre></div></div>
+      {% elif plan %}
+        <p class="prose">Versions are chosen from the CVE data, not from the environment's name. Each choice says why.</p>
+        <dl class="kv">
+          {% if plan.choice.product %}<dt>Product</dt><dd class="mono">{{ plan.choice.product }} <span class="muted">({{ plan.choice.product_kind }})</span></dd>{% endif %}
+          <dt>Configuration</dt><dd class="mono">{{ plan.config_source }}</dd>
+        </dl>
+        {% if plan.variants %}
+        <div class="table-wrap mt-s">
+          <table>
+            <thead><tr><th>Variant</th><th>Image</th><th>Why</th><th></th></tr></thead>
+            <tbody>
+            {% for kind in variants %}{% set img = plan.choice[kind] %}{% if img %}
+              <tr>
+                <td><span class="chip {{ 'bad' if kind == 'vulnerable' else 'ok' }}">{{ kind }}</span></td>
+                <td class="mono nowrap">{{ img.image }}</td>
+                <td class="muted">{{ img.reason }}</td>
+                <td class="right">
+                  {% if plan.status == "ready" and lab_state.vm.running %}
+                  <form method="post" action="/targets/up" data-busy="…">
+                    {{ ui.csrf_field(csrf) }}<input type="hidden" name="cve" value="{{ cve }}"><input type="hidden" name="variant" value="{{ kind }}">
+                    <button class="btn btn-sm btn-ghost" type="submit" title="Bring this target up in the lab and leave it running">{{ ui.icon("play", "sm") }}Bring up</button>
+                  </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endif %}{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+        {% for r in plan.choice.rejected %}<div class="callout mt-s">{{ ui.icon("x") }}<div class="grow"><b>Rejected:</b> {{ r }}</div></div>{% endfor %}
+        {% for p in plan.problems %}<div class="callout warn mt-s">{{ ui.icon("alert") }}<div class="grow">{{ p }}</div></div>{% endfor %}
+
+        <div class="section-title" id="verify">Independent verification</div>
+        {% if plan.verifiable %}
+          <div class="callout ok">{{ ui.icon("check") }}<div class="grow">A verifier is defined: the target can be proven vulnerable before a PoC is judged.</div></div>
+        {% else %}
+          {{ ui.locked("Verifier requests not written yet", "awaiting your approval. Until the target is proven vulnerable a second way, Works cannot be measured and runs end INCONCLUSIVE.") }}
+        {% endif %}
+
+        <div class="section-title">Targets running in the lab</div>
+        {% if targets_error %}
+          <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>Could not reach the lab.</b><pre>{{ targets_error }}</pre></div></div>
+        {% elif not lab_state.vm.running %}
+          <p class="muted">Lab VM is not running.</p>
+        {% elif targets %}
+          <ul class="list">
+            {% for t in targets %}
+            <li><div class="grow"><span class="mono">{{ t.run_id }}</span> <span class="chip">{{ t.variant }}</span><div class="muted">{{ t.status }}</div></div>
+              <form method="post" action="/targets/down" data-confirm="Tear down {{ t.run_id }}?" data-busy="…">
+                {{ ui.csrf_field(csrf) }}<input type="hidden" name="target_id" value="{{ t.run_id }}"><input type="hidden" name="cve" value="{{ cve }}">
+                <button class="btn btn-sm btn-danger" type="submit">{{ ui.icon("trash", "sm") }}Tear down</button>
+              </form></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">None. Detonation brings its own target up and tears it down; use “Bring up” only to inspect a target by hand.</p>
+        {% endif %}
+      {% endif %}
+    </section>
+
+    {# ---------------------------------------------------------------- your setup #}
+    <section class="card" id="setup">
+      <div class="card-head">
+        <h2>{{ ui.icon("shield") }}Is your setup affected?</h2>
+        <span class="hint">read, never run · never stored</span>
+      </div>
+      <p class="muted">Upload the files that describe your own deployment: Dockerfile, docker-compose.yml, package.json or package-lock.json, server configuration (httpd.conf, …). PYRE compares the versions they pin with this CVE's affected ranges, looks for the CVE's mitigation in the configuration, and names the release to upgrade to. Only package names go to the registries.</p>
+      <form method="post" action="/cve/{{ cve }}/setup-check" enctype="multipart/form-data" data-busy="Checking…">
+        {{ ui.csrf_field(csrf) }}
+        <div class="fields">
+          <div class="field grow"><label for="setup-files">Files (up to 12, text, 256 KB each)</label>
+            <input id="setup-files" type="file" name="files" multiple required></div>
+        </div>
+        <button class="btn mt-s" type="submit">{{ ui.icon("check", "sm") }}Check my setup</button>
+      </form>
+      {% if demo_setup %}
+      <form method="post" action="/cve/{{ cve }}/setup-check" class="mt-s" data-busy="Checking…">
+        {{ ui.csrf_field(csrf) }}
+        <input type="hidden" name="demo" value="1">
+        <p class="muted">No files at hand? <button class="btn btn-sm" type="submit">{{ ui.icon("play", "sm") }}Try the demo setup</button> PYRE's own sample: a vulnerable deployment and a hand-written mitigation to stress-test.</p>
+      </form>
+      {% endif %}
+    </section>
+
+    {# ---------------------------------------------------------------- version sweep #}
+    <section class="card" id="sweep">
+      <div class="card-head">
+        <h2>{{ ui.icon("grid") }}Does the advisory list the right versions?</h2>
+        <span class="hint">version sweep · lab</span>
+      </div>
+      <p class="muted">PYRE builds each release around the affected range and attacks it with its own requests, including known bypass variants, then compares with the advisory. A version the lab exploits but no advisory lists is a new finding (an incomplete fix, or a range that is too narrow). Only a hit counts as a claim.</p>
+      {% if sweep %}
+      {% set missed = sweep.advisory_missed %}
+      <div class="callout {{ 'bad' if missed else 'ok' }} mt-s">{{ ui.icon("alert" if missed else "check") }}<div class="grow">{{ sweep.summary }}</div></div>
+      <div class="table-wrap mt-s">
+        <table class="resp sweep">
+          <thead><tr><th>Version</th><th>Advisory</th>{% for r in sweep.requests %}<th>{{ r }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for v in sweep.versions %}
+            {% set first = sweep.cell(v, sweep.requests[0]) %}
+            <tr>
+              <td class="mono nowrap">{{ v }}</td>
+              <td class="nowrap">{% if first.advisory == "affected" %}<span class="chip bad">affected</span>{% elif first.advisory.startswith("related:") %}<span class="chip warn">{{ first.advisory.removeprefix("related:") }}</span>{% else %}<span class="chip">not listed</span>{% endif %}</td>
+              {% for r in sweep.requests %}
+                {% set pt = sweep.cell(v, r) %}
+                <td class="nowrap">{% if pt.error %}<span class="chip warn" title="{{ pt.error }}">error</span>{% elif pt.outcome and pt.outcome.value == "hit" %}<span class="chip bad">exploited</span>{% elif pt.outcome and pt.outcome.value == "miss" %}<span class="chip ok">no</span>{% else %}<span class="chip warn">unknown</span>{% endif %}</td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if sweep.findings %}
+      <ul class="list mt-s">
+        {% for f in sweep.findings %}
+        <li><span class="chip {{ 'bad' if f.kind in ('fix_incomplete', 'range_too_narrow') else 'warn' if f.kind == 'known_related' else '' }}">{{ f.kind.replace("_", " ") }}</span><div class="grow"><span class="mono">{{ f.version }} · {{ f.request }}</span> — {{ f.detail }}</div></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <p class="hint mt-s">Swept {{ sweep.swept_at|ago }} · {{ sweep.points|length }} lab runs · advisory range: {{ sweep.ranges|join(", ") }}</p>
+      {% endif %}
+      {% if sweeping %}
+      <a class="btn mt-s" href="/jobs/{{ sweeping.id }}"><span class="spinner"></span>Sweep running · watch it</a>
+      {% elif plan and plan.verifiable %}
+      <form method="post" action="/cve/{{ cve }}/sweep" data-busy="Starting…">
+        {{ ui.csrf_field(csrf) }}
+        <button class="btn mt-s" type="submit" {{ "disabled" if not can_detonate }}>{{ ui.icon("play", "sm") }}{{ "Sweep again" if sweep else "Run version sweep" }}</button>
+        {% if not can_detonate %}<span class="hint">needs the lab VM running and a ready target plan</span>{% endif %}
+      </form>
+      {% else %}
+      {{ ui.locked("No sweep for this CVE yet", "the catalog has no verifier to attack each version with.") }}
+      {% endif %}
+    </section>
+
+    {# ---------------------------------------------------------------- PoCs #}
+    <section class="card" id="pocs">
+      <div class="card-head">
+        <h2>{{ ui.icon("box") }}PoCs to test</h2>
+        <a class="btn btn-sm" href="/cve/{{ cve }}/pocs">{{ ui.icon("search", "sm") }}{{ "Change selection" if selection and selection.ids else "Search candidates" }}</a>
+      </div>
+      {% if selection and selection.ids %}
+        <p class="prose">{{ selection.ids|length }} selected <span class="muted">({{ selection.mode }}, {{ selection.selected_at|ago }})</span></p>
+        <div class="chips">{% for i in selection.ids %}<span class="chip mono">{{ i }}</span>{% endfor %}</div>
+      {% else %}
+        <p class="muted">No PoCs selected yet. Search GitHub and Exploit-DB (metadata only; no code is downloaded).</p>
+      {% endif %}
+      <div class="section-title" id="fetch">Fetch into quarantine</div>
+      {{ ui.locked("Downloading PoC code is turned off", "awaiting your approval. Selected PoCs will be fetched into a quarantine inside the lab VM only; this interface never shows PoC code.") }}
+    </section>
+  </div>
+
+  {# ------------------------------------------------------------------ sidebar #}
+  <aside class="stack">
+    <section class="card" id="detonate">
+      <div class="card-head"><h2>{{ ui.icon("zap") }}Detonate</h2></div>
+      <p class="prose">One run in the lab: bring up the target and researcher box, start the sensors, run, collect, tear down, then judge.</p>
+      <ul class="list">
+        <li><div class="grow"><b>Null PoC</b><div class="muted">A harmless command instead of a PoC. Checks the whole pipeline end to end; Threat should come back SAFE.</div></div><span class="chip ok">available</span></li>
+        {% if samples %}<li><div class="grow"><b>Corpus samples</b><div class="muted">PYRE's own labeled PoCs for this CVE (one per verdict corner), run with the sensors on.</div></div><span class="chip ok">{{ samples|length }} available</span></li>{% endif %}
+        <li><div class="grow"><b>Your own PoC</b><div class="muted">Files you upload, run once in the researcher box with the sensors on (below).</div></div><span class="chip ok">available</span></li>
+        <li><div class="grow"><b>Selected PoCs</b><div class="muted">PoCs PYRE downloads from GitHub itself, installed and run with the sensors on.</div></div><span class="chip warn">{{ ui.icon("lock", "sm") }}approval</span></li>
+      </ul>
+      <div class="card-foot">
+        {% if detonating %}
+          <a class="btn btn-primary" href="/jobs/{{ detonating.id }}"><span class="spinner"></span>Watch live</a>
+        {% else %}
+        <form method="post" action="/cve/{{ cve }}/detonate" data-busy="Starting…">
+          {{ ui.csrf_field(csrf) }}
+          <div class="field">
+            <label for="endpoints">Your own endpoints (optional)</label>
+            <input id="endpoints" name="endpoints" type="text" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="collab.example.org, 198.51.100.7">
+          </div>
+          <p class="muted mt-s">Hosts of yours the PoC is meant to reach (a listener, a callback server). Reaching them is shown as a sub-decision, not as Threat. Only you can declare them — they are never taken from the PoC.</p>
+          <div class="field mt-s">
+            <label for="sample">PoC</label>
+            <select id="sample" name="sample">
+              <option value="">Null PoC (harmless command)</option>
+              {% for s in samples %}<option value="{{ s.id }}">Corpus · {{ s.id }} — {{ s.title }}</option>{% endfor %}
+            </select>
+          </div>
+          <button class="btn btn-primary mt-s" type="submit" {{ "disabled" if not can_detonate }}>{{ ui.icon("zap", "sm") }}Detonate</button>
+        </form>
+        {% endif %}
+      </div>
+      {% if not can_detonate and not detonating %}
+        <p class="muted mt-s">{% if not lab_state.vm.running %}Start the lab VM first (<a class="link" href="/lab">Lab</a>).{% else %}The target plan is not ready.{% endif %}</p>
+      {% endif %}
+    </section>
+
+    <section class="card" id="own-poc">
+      <div class="card-head"><h2>{{ ui.icon("upload") }}Run your own PoC</h2><span class="hint">lab only</span></div>
+      <p class="prose">Upload the PoC as you got it: its files, or one .zip / .tar.gz. It runs once, as an ordinary user in the researcher box (honeytokens, no internet, every destination sinkholed), never on this machine. The verdict says whether it hit the target and whether it went after you.</p>
+      {% if detonating %}
+        <a class="btn" href="/jobs/{{ detonating.id }}"><span class="spinner"></span>Watch live</a>
+      {% else %}
+      <form method="post" action="/cve/{{ cve }}/upload-poc" enctype="multipart/form-data" data-busy="Starting…">
+        {{ ui.csrf_field(csrf) }}
+        <div class="field">
+          <label for="poc-files">Files (up to 200 files, 20 MB)</label>
+          <input id="poc-files" type="file" name="files" multiple required>
+        </div>
+        <div class="field mt-s">
+          <label for="poc-command">Command</label>
+          <input id="poc-command" name="command" type="text" maxlength="1000" required autocomplete="off" spellcheck="false" class="mono" placeholder="python3 exploit.py {TARGET_URL}">
+        </div>
+        <p class="muted mt-s">Run from the PoC's own directory. PYRE fills in <span class="mono">{TARGET_URL}</span> <span class="mono">{TARGET_HOST}</span> <span class="mono">{TARGET_PORT}</span> for the target and <span class="mono">{LHOST}</span> <span class="mono">{LPORT}</span> for the researcher box. Python (with requests), Node, Java, Go, Ruby and bash are installed; there is no internet, so dependencies cannot be downloaded.</p>
+        <div class="fields mt-s">
+          <div class="field"><label for="poc-timeout">Timeout (s)</label>
+            <input id="poc-timeout" name="timeout" type="number" min="5" max="600" value="60"></div>
+          <div class="field grow"><label for="poc-listen">Callback ports (optional)</label>
+            <input id="poc-listen" name="listen" type="text" maxlength="40" autocomplete="off" placeholder="4444"></div>
+        </div>
+        <div class="field mt-s">
+          <label for="poc-endpoints">Your own endpoints (optional)</label>
+          <input id="poc-endpoints" name="endpoints" type="text" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="collab.example.org, 198.51.100.7">
+        </div>
+        <button class="btn btn-primary mt-s" type="submit" {{ "disabled" if not can_detonate }}>{{ ui.icon("zap", "sm") }}Detonate your PoC</button>
+      </form>
+      {% endif %}
+    </section>
+
+    <section class="card" id="verdict">
+      <div class="card-head"><h2>{{ ui.icon("list") }}Runs</h2><span class="hint">{{ runs|length }}</span></div>
+      {% if runs %}
+      <ul class="list">
+        {% for r in runs[:8] %}
+        <li><a class="grow" href="/runs/{{ r.run_id }}">{{ ui.verdict_badge(r.verdict_report.verdict) }}
+          <div class="muted mt-s">{{ "lab" if r.mode == "live" else "sample" }} · {{ r.poc.name or r.poc.ref }} · {{ r.created_at|ago }}</div></a>
+          {{ ui.icon("arrow", "sm") }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}{{ ui.empty("list", "No runs for this CVE yet.") }}{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

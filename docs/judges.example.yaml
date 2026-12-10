@@ -1,0 +1,49 @@
+# PYRE LLM panel (J1): copy to ~/.config/pyre/judges.yaml, or point $PYRE_JUDGES at it.
+# Every judge speaks the OpenAI chat API. The panel is optional: the rules verdict never sees it.
+#
+# Local judges (this machine, the LAN, the lab) run without asking. A cloud judge runs only when
+# its name is listed in $PYRE_LLM_CONSENT (comma-separated), because the run's events leave the
+# machine. Keys are read from the environment variable named in api_key_env, never from this file.
+# Responses are recorded under $PYRE_LLM_RECORDINGS when it is set (offline replay, the demo).
+
+judges:
+  # Ollama on this machine (`ollama pull qwen3:14b`): one model, three roles. Each call is a
+  # fresh context, so the votes are independent of each other (not of the model's blind spots).
+  # A panel of different model families is the stronger setup; list them the same way.
+  - name: target-examiner
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen3:14b
+    timeout_s: 300
+    role: >-
+      Target-side examiner. Look first at what the TARGET's processes did and what its responses
+      carried. A response that only shows the service working normally (a default page, an error
+      page) is not an effect of the exploit.
+  - name: researcher-guard
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen3:14b
+    timeout_s: 300
+    role: >-
+      Researcher-safety examiner. Look first at the RESEARCHER box: which files the PoC opened,
+      what it ran, where it connected and what it sent. A read of a honeytoken or credential file
+      followed by outbound traffic is hostile.
+  - name: skeptic
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen3:14b
+    timeout_s: 300
+    role: >-
+      Skeptic. Answer from direct evidence only. Where an event can be read two ways, say so in the
+      rationale and lower your confidence; prefer "unknown" to a guess.
+
+  # A whole YAC council (github.com/balpars/yet-another-council) as one judge, on your own
+  # CLI subscriptions. Its endpoint is local but its members are cloud models, so `cloud: true`
+  # puts it under the consent rule (PYRE_LLM_CONSENT=yac).
+  # - name: yac
+  #   base_url: http://127.0.0.1:8765/v1
+  #   model: council/default
+  #   cloud: true
+
+  # One key, many cloud models (needs consent: PYRE_LLM_CONSENT=openrouter-claude).
+  # - name: openrouter-claude
+  #   base_url: https://openrouter.ai/api/v1
+  #   model: anthropic/claude-sonnet-5.5
+  #   api_key_env: OPENROUTER_API_KEY

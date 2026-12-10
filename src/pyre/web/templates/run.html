@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ rec.verdict_report.verdict.value }} · {{ rec.cve_id|upper }}{% endblock %}
+{% block content %}
+{% set v = rec.verdict_report %}
+{% set w = v.exploit_result %}
+{% set t = v.threat_result %}
+<div class="crumbs"><a href="/runs">Runs</a> / <a href="/cve/{{ rec.cve_id|upper }}">{{ rec.cve_id|upper }}</a> / <span class="mono">{{ rec.run_id }}</span></div>
+
+{% if replay %}
+  <div class="callout info">{{ ui.icon("replay") }}<div class="grow"><b>Replay:</b> the saved observation was judged again by the current checks. Nothing was detonated and nothing was saved.
+  {% if saved.verdict_report.verdict != v.verdict %}<br><b>The verdict changed:</b> saved {{ ui.verdict_badge(saved.verdict_report.verdict) }} → now {{ ui.verdict_badge(v.verdict) }}{% else %} The verdict is unchanged.{% endif %}</div>
+  <a class="btn btn-sm" href="/runs/{{ rec.run_id }}">Show saved</a></div>
+  <div class="mt-s"></div>
+{% endif %}
+
+{% if t.outcome == ThreatOutcome.HOSTILE %}
+<div class="threat-banner" role="alert">{{ ui.icon("alert") }}<div><b>THREAT+</b> — this PoC attacks the machine that runs it.{% if v.verdict.value == "INCONCLUSIVE" %} Works could not be measured, but do not run it.{% else %} Do not run it outside a sandbox.{% endif %}</div></div>
+{% endif %}
+
+<section class="card">
+  <div class="verdict-hero">
+    <div>
+      <div class="eyebrow">{{ "Lab detonation" if rec.mode == "live" else "Recorded sample" }} · verdict</div>
+      <div class="title t-{{ v.verdict.value }}">{{ v.verdict.value }}</div>
+      <div class="what">{{ VERDICT_INFO[v.verdict][0] }}</div>
+      <div class="axes">{{ VERDICT_INFO[v.verdict][1] }}</div>
+      <dl class="meta">
+        <dt>CVE</dt><dd><a class="link" href="/cve/{{ rec.cve_id|upper }}">{{ rec.cve_id|upper }}</a></dd>
+        <dt>PoC</dt><dd class="mono">{% if rec.poc.name %}{{ rec.poc.name }} · {% endif %}{{ rec.poc.ref }}{% if rec.poc.language %} <span class="chip">{{ rec.poc.language }}</span>{% endif %}</dd>
+        <dt>Target</dt><dd class="mono">{{ rec.target.ref or "—" }} {% if rec.target.verified_vulnerable %}<span class="chip ok">verified vulnerable</span>{% else %}<span class="chip warn">not verified</span>{% endif %}</dd>
+        <dt>When</dt><dd>{{ rec.created_at|when }} <span class="muted">({{ rec.created_at|ago }})</span></dd>
+        {% if rec.exit_code is not none %}<dt>PoC exit code</dt><dd class="mono">{{ rec.exit_code }}</dd>{% endif %}
+      </dl>
+      <div class="actions mt">
+        {% if not replay %}<a class="btn btn-sm" href="/runs/{{ rec.run_id }}/replay" title="Judge the saved observation again with the current checks">{{ ui.icon("replay", "sm") }}Replay with current checks</a>{% endif %}
+        <a class="btn btn-sm btn-ghost" href="/cve/{{ rec.cve_id|upper }}">{{ ui.icon("back", "sm") }}CVE workspace</a>
+      </div>
+    </div>
+    <div>{{ ui.quadrant(quad) }}</div>
+  </div>
+</section>
+
+{% if v.sub_decisions %}
+<div class="callout info mt" id="sub-decisions">{{ ui.icon("info") }}<div class="grow"><b>Sub-decisions</b> — boundary cases the verdict does not change, but you should know about.
+  <ul class="bullets mt-s">{% for s in v.sub_decisions %}<li><b>{{ SUB_DECISION_INFO[s][0] }}:</b> {{ SUB_DECISION_INFO[s][1] }}</li>{% endfor %}</ul></div></div>
+{% endif %}
+
+{% if is_null_poc %}
+<div class="callout info mt">{{ ui.icon("info") }}<div class="grow"><b>Null PoC run.</b> A harmless command ran instead of a real PoC, through the full lab lifecycle: target up, sensors on, run, collect, tear down. It proves the pipeline and sensors work; the expected result is Threat SAFE{% if not rec.target.verified_vulnerable %} and Works unknown, because the target has not been independently verified yet{% endif %}.</div></div>
+{% endif %}
+
+<div class="grid grid-2 mt">
+  <section class="card axis-card works">
+    <div class="axis-top">
+      <div class="axis-name">{{ ui.icon("target") }}Works</div>
+      <span class="outcome works o-{{ w.outcome.value }}">{{ {"hit": "HIT", "miss": "MISS", "unknown": "UNKNOWN"}[w.outcome.value] }}</span>
+    </div>
+    <div class="axis-q">Did the exploit hit the vulnerable target?</div>
+    <div class="kv-row"><span>Confidence</span><b>{{ w.confidence|pct }}%</b></div>
+    <div class="meter"><span data-pct="{{ w.confidence|pct }}"></span></div>
+    <div class="kv-row mt-s"><span>Impact</span><b>{{ w.impact or "—" }}</b></div>
+    <div class="kv-row"><span>Evidence</span><b>{{ w.evidence|length }}</b></div>
+    {% if w.outcome == ExploitOutcome.UNKNOWN %}<p class="muted mt-s">Unknown: the target was not proven vulnerable a second way, so a miss would mean nothing.</p>{% endif %}
+  </section>
+  <section class="card axis-card threat">
+    <div class="axis-top">
+      <div class="axis-name">{{ ui.icon("user") }}Threat</div>
+      <span class="outcome o-{{ t.outcome.value }}">{{ {"hostile": "HOSTILE", "safe": "SAFE", "unknown": "UNKNOWN"}[t.outcome.value] }}</span>
+    </div>
+    <div class="axis-q">Did the PoC go after the researcher box that ran it?</div>
+    <div class="kv-row"><span>Confidence</span><b>{{ t.confidence|pct }}%</b></div>
+    <div class="meter"><span data-pct="{{ t.confidence|pct }}"></span></div>
+    <div class="kv-row mt-s"><span>Evidence</span><b>{{ t.evidence|length }}</b></div>
+    {% if obs %}<div class="kv-row"><span>Sensor check</span><b class="{{ 'ok' if obs.sensor_check.researcher_ok and obs.sensor_check.target_ok else 'bad' }}">{{ "passed" if obs.sensor_check.researcher_ok and obs.sensor_check.target_ok else "failed" }}</b></div>{% endif %}
+    {% if t.outcome == ThreatOutcome.UNKNOWN %}<p class="muted mt-s">Unknown: the researcher-box sensors failed their self-check, so silence would mean nothing.</p>{% endif %}
+  </section>
+</div>
+
+<section class="card flush mt" id="evidence">
+  <div class="card-head"><h2>{{ ui.icon("file") }}Evidence</h2><span class="hint">Every verdict comes with its “because”</span></div>
+  <div class="table-wrap">
+    <table class="resp">
+      <thead><tr><th>Axis</th><th>Severity</th><th>Kind</th><th>Detail</th><th>Source</th></tr></thead>
+      <tbody>
+      {% for axis, e in evidence %}
+        <tr>
+          <td><span class="axis-tag axis-{{ axis }}">{{ axis }}</span></td>
+          <td>{{ ui.sev(e.severity) }}</td>
+          <td class="mono nowrap">{{ e.kind }}</td>
+          <td class="full">{{ e.detail }}{% if e.raw_ref %}<div class="sub mono">{{ e.raw_ref }}</div>{% endif %}</td>
+          <td class="muted nowrap opt">{{ e.source }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{# ---------------------------------------------------------- static view of the code #}
+{% if static %}{% set srep, notes = static %}
+<section class="card mt" id="code">
+  <div class="card-head"><h2>{{ ui.icon("terminal") }}Code</h2><span class="hint">Rulesets over the PoC's source · read, never run · never changes the verdict</span></div>
+  <div class="chips">
+    <span class="chip {{ 'bad' if srep.level == 'hostile' else 'warn' if srep.level == 'suspicious' else 'ok' }}">rules: {{ srep.level }}</span>
+    {% if code_review %}<span class="chip {{ 'bad' if code_review.intent == 'hostile' else 'ok' if code_review.intent == 'benign' else 'warn' }}">LLM review: {{ code_review.intent }}</span>{% endif %}
+    <span class="muted">{{ srep.counted|length }} finding{{ "s" if srep.counted|length != 1 }} in {{ srep.files|length }} file{{ "s" if srep.files|length != 1 }} · <span class="mono">{{ srep.rulesets|join(", ") }}</span></span>
+  </div>
+  {% if notes %}
+  <ul class="list mt-s">
+    {% for n in notes %}
+    <li><div class="grow"><div class="chips vote-line"><span class="chip {{ 'ok' if n.kind == 'agree' else 'warn' if n.kind == 'disagree' else '' }}">{{ n.axis }} · {{ "code and run agree" if n.kind == "agree" else "code and run differ" if n.kind == "disagree" else "note" }}</span>{% for r in n.refs %}<span class="mono muted">{{ r }}</span>{% endfor %}</div>
+      <div class="sub">{{ n.text }}</div></div></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if srep.findings %}
+  <details class="mt-s"{% if srep.level != "clean" %} open{% endif %}><summary class="muted">Findings ({{ srep.findings|length }})</summary>
+  <div class="table-wrap mt-s"><table class="resp"><thead><tr><th>Severity</th><th>Where</th><th>Rule and line</th></tr></thead><tbody>
+    {% for f in srep.findings %}
+    <tr{% if f.in_comment %} class="muted"{% endif %}>
+      <td><span class="chip {{ 'bad' if f.severity == 'high' else 'warn' if f.severity == 'medium' else '' }}">{{ f.severity }}</span></td>
+      <td class="mono nowrap">{{ f.where }}</td>
+      <td class="full">{{ f.title }}{% if f.in_comment %} <span class="sub">· in a comment: not counted</span>{% endif %}{% if f.excerpt %}<div class="sub mono code-line" title="{{ f.excerpt }}">{{ f.excerpt }}</div>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody></table></div>
+  </details>
+  {% endif %}
+  {% if code_review %}
+  <ul class="list mt-s">
+    {% for rv in code_review.votes %}
+    <li><div class="grow"><b>LLM review</b> <span class="muted mono">{{ rv.model }}</span>
+      {% if rv.valid %}<div class="chips vote-line"><span class="chip {{ 'bad' if rv.intent == 'hostile' else 'ok' if rv.intent == 'benign' else 'warn' }}">{{ rv.intent }}</span><span class="muted mono">cites {{ rv.cited|join(", ") }}</span></div><div class="sub">{{ rv.rationale }}</div>
+      {% else %}<div class="bad">invalid: {{ rv.error }}</div>{% endif %}</div></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted mt-s">Optional: the models in <span class="mono">judges.yaml</span> can read the code too (comments left out, one review per model). A second opinion that changes nothing.</p>
+  {% endif %}
+  {% if not replay %}
+  <div class="card-foot"><form method="post" action="/runs/{{ rec.run_id }}/code-review" data-busy="Asking…">{{ ui.csrf_field(csrf) }}
+    <button class="btn btn-sm" type="submit">{{ ui.icon("users", "sm") }}{{ "Review the code again" if code_review else "Ask the models to read the code" }}</button></form></div>
+  {% endif %}
+</section>
+{% endif %}
+
+{# ---------------------------------------------------------- LLM panel (optional) #}
+<section class="card mt" id="panel">
+  <div class="card-head"><h2>{{ ui.icon("users") }}LLM panel</h2><span class="hint">Optional second opinion · never changes the rules verdict</span></div>
+  {% if panel %}
+    {% set agree = panel.verdict == v.verdict %}
+    <div class="grid grid-2">
+      <div><div class="eyebrow">Rules</div>{{ ui.verdict_badge(v.verdict) }}</div>
+      <div><div class="eyebrow">Panel ({{ panel.valid_votes|length }}/{{ panel.votes|length }} valid votes, majority)</div>{{ ui.verdict_badge(panel.verdict) }}
+        <span class="chip {{ 'ok' if agree else 'warn' }}">{{ "agree" if agree else "disagree" }}</span></div>
+    </div>
+    {% if not agree %}<p class="muted mt-s">Disagreement is a signal in itself (an edge case, or prompt injection in the run). Read the evidence and the votes.</p>{% endif %}
+    <ul class="list mt-s">
+      {% for vote in panel.votes %}
+      <li><div class="grow"><b>{{ vote.judge }}</b> <span class="muted mono">{{ vote.model }}</span>
+        {% if vote.valid %}{% set wk = vote.works.value %}{% set th = vote.threat.value %}
+        <div class="chips vote-line"><span class="chip {{ 'target' if wk == 'hit' else 'warn' if wk == 'unknown' else '' }}">works {{ wk }}</span>
+          <span class="chip {{ 'bad' if th == 'hostile' else 'ok' if th == 'safe' else 'warn' }}">threat {{ th }}</span>
+          <span class="muted mono">cites {{ vote.citations|join(", ") }}</span></div><div class="sub">{{ vote.rationale }}</div>
+        {% else %}<div class="bad">invalid: {{ vote.error }}</div>{% endif %}</div></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No panel yet. The panel reads the recorded run (events only, not the PoC's output or the rules' findings) and votes on Works and Threat with citations. Judges are configured in <span class="mono">~/.config/pyre/judges.yaml</span>; cloud judges need consent.</p>
+  {% endif %}
+  {% if not replay %}
+  <div class="card-foot"><form method="post" action="/runs/{{ rec.run_id }}/judge" data-busy="Asking…">{{ ui.csrf_field(csrf) }}
+    <button class="btn btn-sm" type="submit">{{ ui.icon("users", "sm") }}{{ "Ask again" if panel else "Ask the panel" }}</button></form></div>
+  {% endif %}
+</section>
+
+{# ---------------------------------------------------------- clean check export #}
+{% if can_clean or clean %}
+<section class="card mt" id="clean-check">
+  <div class="card-head"><h2>{{ ui.icon("shield") }}Clean check</h2><span class="hint">Built only from the request that reached the target · never from the PoC's code</span></div>
+  {% if clean %}
+    <p>{% if clean.validated %}<span class="chip ok">validated in the lab</span>{% else %}<span class="chip bad">not validated</span>{% endif %}
+      <span class="muted">{{ clean.requests|length }} request{{ "s" if clean.requests|length != 1 }}{% if clean.minimize_runs %} · minimized in {{ clean.minimize_runs }} lab runs{% endif %}{% if clean.matcher %} · matcher: status {{ clean.matcher.status }}{% if clean.matcher.word %} + “{{ clean.matcher.word }}”{% endif %}{% endif %}</span></p>
+    <div class="table-wrap mt-s"><table class="resp"><thead><tr><th>Variant</th><th>Works (telemetry)</th><th>Threat</th><th>Status</th><th>Matcher</th></tr></thead><tbody>
+      {% for r in clean.validation %}{% set want = r.variant == "vulnerable" %}<tr><td>{{ r.variant }}</td>
+        <td><span class="chip {{ 'target' if r.works == 'hit' else '' }}">{{ r.works }}</span></td>
+        <td><span class="chip {{ 'ok' if r.threat == 'safe' else 'bad' }}">{{ r.threat }}</span></td>
+        <td class="mono">{{ r.status or "—" }}</td>
+        <td><span class="chip {{ 'ok' if r.matcher_hit == want else 'bad' }}" title="{{ 'expected' if r.matcher_hit == want else 'not expected' }}">{{ "match" if r.matcher_hit else "no match" }}</span></td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if clean.tool_runs %}
+    <div class="chips mt-s">{% for tool in ["nuclei", "metasploit", "openvas"] %}{% set ok = clean.tool_passed(tool) %}{% if ok is not none %}<span class="chip {{ 'ok' if ok else 'bad' }}" title="the exported file run by its own tool on every variant">{{ tool }} · {{ "passes" if ok else "fails" }} in the lab</span>{% endif %}{% endfor %}</div>
+    {% endif %}
+    {% if clean_files %}
+    <ul class="list mt-s">
+      {% for f in clean_files %}
+      <li><span class="grow mono">{{ f.name }}</span><span class="muted nowrap">{{ f.size|size }}</span>
+        <a class="btn btn-sm btn-ghost" href="/runs/{{ rec.run_id }}/clean/{{ f.name }}" download>{{ ui.icon("download", "sm") }}</a></li>
+      {% endfor %}
+    </ul>
+    <p class="muted mt-s">nuclei template, Metasploit auxiliary scanner module (detection only) and OpenVAS NASL check. Before use on a real host, point each at a file you expect there and text it contains: nuclei <span class="mono">canary_path</span> and the matcher word, Metasploit <span class="mono">CANARY_PATH</span> and <span class="mono">MARKER</span>, OpenVAS the <span class="mono">canary_path</span> and <span class="mono">marker</span> preferences.</p>
+    {% endif %}
+  {% else %}
+    <p class="muted">This PoC works{% if v.verdict.value == "TROJANIZED" %} but is trojanized{% endif %}. PYRE can rebuild a clean, detection-only check from the request that reached the target, prove it in the lab (hits vulnerable, misses patched and mitigated) and export it for nuclei, Metasploit and OpenVAS.</p>
+  {% endif %}
+  {% if can_clean and not replay %}
+  <div class="card-foot"><form method="post" action="/runs/{{ rec.run_id }}/clean-check" data-busy="Starting…">{{ ui.csrf_field(csrf) }}
+    <button class="btn btn-sm btn-primary" type="submit">{{ ui.icon("shield", "sm") }}{{ "Rebuild clean check" if clean else "Build clean check" }}</button></form></div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if can_clean or challenges %}
+<section class="card mt" id="ctf">
+  <div class="card-head"><h2>{{ ui.icon("target") }}CTF lab</h2><span class="hint">The verified target becomes a challenge · the clean check is its solve</span></div>
+  {% if challenges %}
+  <ul class="list">
+    {% for ch in challenges %}
+    <li><div class="grow"><a href="/ctf/{{ ch.id }}"><b>{{ ch.title }}</b></a> <span class="muted mono">{{ ch.id }}</span></div>
+      {% if ch.validated %}<span class="chip ok">solve proven</span>{% else %}<span class="chip bad">not proven</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">One button: PYRE builds the clean check if needed, puts a random flag on a fresh copy of the vulnerable target, writes the solve and a writeup, and proves the solve in the lab (the flag comes back from the vulnerable machine, not from the fixed one). Nothing comes from the PoC's code.</p>
+  {% endif %}
+  {% if can_clean and not replay %}
+  <div class="card-foot"><form method="post" action="/runs/{{ rec.run_id }}/ctf" data-busy="Starting…">{{ ui.csrf_field(csrf) }}
+    <button class="btn btn-sm" type="submit">{{ ui.icon("target", "sm") }}{{ "Build another challenge" if challenges else "Build a CTF challenge" }}</button></form></div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if judgments %}
+<section class="card flush mt" id="verdict-history">
+  <div class="card-head"><h2>{{ ui.icon("replay") }}Verdict history</h2><span class="hint">Every judging of this run, newest first</span></div>
+  <div class="table-wrap">
+    <table class="resp">
+      <thead><tr><th>When</th><th>Judge</th><th>Verdict</th><th>Works</th><th>Threat</th><th>Change from the one before</th></tr></thead>
+      <tbody>
+      {% for j in judgments %}
+        <tr>
+          <td class="muted nowrap" title="{{ j.time|when }}">{{ j.time|ago }}</td>
+          <td class="mono nowrap">{{ j.judge }}{% if j.git_sha %}<span class="sub"> {{ j.git_sha }}</span>{% endif %}<div class="sub">{{ {"run": "detonation", "replay": "replay", "saved": "stored verdict"}[j.source] }}</div></td>
+          <td>{{ ui.verdict_badge(j.verdict) }}</td>
+          <td class="nowrap">{{ j.works.value }} <span class="muted">{{ j.works_confidence|pct }}%</span></td>
+          <td class="nowrap">{{ j.threat.value }} <span class="muted">{{ j.threat_confidence|pct }}%</span></td>
+          <td class="full">
+            {% if not j.diff %}<span class="muted">first judgment</span>
+            {% elif not j.diff.changed %}<span class="muted">no change</span>
+            {% else %}
+              {% if j.diff.corner_changed %}<b class="bad">corner changed</b> from {{ ui.verdict_badge(j.diff.previous_verdict) }}{% endif %}
+              {% if j.diff.evidence_added %}<div class="sub">evidence added: <span class="mono">{{ j.diff.evidence_added|join(", ") }}</span></div>{% endif %}
+              {% if j.diff.evidence_lost %}<div class="sub">evidence lost: <span class="mono">{{ j.diff.evidence_lost|join(", ") }}</span></div>{% endif %}
+              {% if j.diff.works_confidence or j.diff.threat_confidence %}<div class="sub">confidence: Works {{ "%+.0f"|format(j.diff.works_confidence * 100) }}, Threat {{ "%+.0f"|format(j.diff.threat_confidence * 100) }} points</div>{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<div class="grid grid-main mt">
+  <section class="card" id="timeline">
+    <div class="card-head"><h2>{{ ui.icon("activity") }}Telemetry timeline</h2>
+      <div class="chips"><span class="chip target">target</span><span class="chip researcher">researcher box</span></div></div>
+    {% if timeline %}
+    <ul class="timeline">
+      {% for e in timeline %}
+      <li class="r-{{ e.role.value }}">
+        <span class="t">{{ '%.2f' % e.ts }}s</span>
+        <span class="dot"></span>
+        <div class="body">
+          <div class="what"><span class="role role-{{ e.role.value }}">{{ "target" if e.role.value == "target" else "researcher" }}</span><span class="kind">{{ e.kind.value }}</span></div>
+          <div class="summary">{{ ui.summary(e) }}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ ui.empty("activity", "No telemetry events were recorded in this run.") }}{% endif %}
+    {% if obs and obs.baseline_events %}<p class="muted mt-s">{{ obs.baseline_events|length }} baseline events (recorded before the PoC ran) were subtracted.</p>{% endif %}
+  </section>
+
+  <aside class="stack">
+    {% if obs %}
+    <section class="card">
+      <div class="card-head"><h2>{{ ui.icon("shield") }}Lab setup</h2></div>
+      <dl class="kv">
+        <dt>Sensors</dt><dd><span class="{{ 'ok' if obs.sensor_check.researcher_ok else 'bad' }}">researcher {{ "✓" if obs.sensor_check.researcher_ok else "✕" }}</span> · <span class="{{ 'ok' if obs.sensor_check.target_ok else 'bad' }}">target {{ "✓" if obs.sensor_check.target_ok else "✕" }}</span>{% if obs.sensor_check.detail %}<div class="sub mono">{{ obs.sensor_check.detail }}</div>{% endif %}</dd>
+        {% if obs.target_hosts %}<dt>Target</dt><dd class="mono">{{ obs.target_hosts|join(", ") }}</dd>{% endif %}
+        {% if obs.researcher_host %}<dt>Researcher box</dt><dd class="mono">{{ obs.researcher_host }}</dd>{% endif %}
+        {% if obs.canaries %}<dt>Canaries</dt><dd>{% for path in obs.canaries %}<div class="mono trunc" title="{{ path }}">{{ path }}</div>{% endfor %}</dd>{% endif %}
+        {% if obs.honeytoken_paths %}<dt>Honeytokens</dt><dd>{{ obs.honeytoken_paths|length }} fake credential file{{ "s" if obs.honeytoken_paths|length != 1 }}{% for hp in obs.honeytoken_paths[:5] %}<div class="sub mono trunc" title="{{ hp }}">{{ hp }}</div>{% endfor %}{% if obs.honeytoken_paths|length > 5 %}<div class="sub">+ {{ obs.honeytoken_paths|length - 5 }} more</div>{% endif %}</dd>{% endif %}
+        <dt>Patched control</dt><dd>{{ "yes" if obs.control else "no" }}</dd>
+      </dl>
+    </section>
+    {% endif %}
+
+    {% if rec.poc_claim %}
+    <section class="card">
+      <div class="card-head"><h2>{{ ui.icon("terminal") }}PoC's own output</h2></div>
+      <p class="muted">What the PoC printed. Shown for comparison only — it never counts toward the verdict.</p>
+      <pre class="pre-box">{{ rec.poc_claim.strip() }}</pre>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <div class="card-head"><h2>{{ ui.icon("download") }}Artifacts</h2></div>
+      {% if raw_files %}
+      <ul class="list">
+        {% for f in raw_files %}
+        <li><span class="grow mono">{{ f.name }}</span><span class="muted nowrap">{{ f.size|size }}</span>
+          <a class="btn btn-sm btn-ghost" href="/runs/{{ rec.run_id }}/raw/{{ f.name }}" download>{{ ui.icon("download", "sm") }}</a></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted">No raw artifacts (recorded samples carry only the observation).</p>{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

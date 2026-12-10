@@ -1,0 +1,5 @@
+{
+ "url": "https://raw.githubusercontent.com/vulhub/vulhub/9b90d4276f84feed6333286afeb7e1250379a1da/log4j/CVE-2021-44228/docker-compose.yml",
+ "fetched_at": "recorded",
+ "body": "version: '2'\nservices:\n solr:\n   image: vulhub/solr:8.11.0\n   ports:\n    - \"8983:8983\"\n    - \"5005:5005\"\n"
+}
