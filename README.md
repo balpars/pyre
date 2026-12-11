@@ -1,27 +1,51 @@
 # PYRE
 
-Security people grab exploit PoCs from GitHub all the time, and some of those PoCs are booby-trapped. A fake
-"CVE exploit" that steals your SSH keys is an old trick, and the nastier version actually works: it exploits the
-target, so you trust it, and it robs you at the same time.
+**Does this exploit PoC actually work, and is it attacking you while it runs? PYRE answers both in a single
+detonation.**
 
-PYRE runs a PoC once in an isolated lab, watches both ends with eBPF and a fake internet, and answers two questions
-separately:
-
-- **Works:** did the exploit actually hit the target?
-- **Threat:** did the PoC go after the person running it?
-
-Together the two answers give one of four verdicts:
+A CVE drops, GitHub fills up with PoCs, most of them don't work, and some are booby-trapped. A fake exploit that
+steals your SSH keys is an old trick. The nastier kind really does exploit the target, so you trust it, and robs you
+at the same time. PYRE runs the PoC in an isolated lab, watches the target and your side separately, and gives one
+of four verdicts:
 
 |                | Threat − | Threat + |
 | -------------- | -------- | -------- |
 | **Works +**    | `LEGIT`  | `TROJANIZED` ⚠️ |
 | **Works −**    | `INERT`  | `MALICIOUS` |
 
-`TROJANIZED` is the one to watch for. The PoC really does exploit the target, so a quick "does it work?" test
-passes, but it also attacks your machine while it runs. Most tools give you one score and lose exactly this case.
+## What sets it apart
 
-When the PoC works, PYRE also hands you a clean replacement: a nuclei, Metasploit or OpenVAS check rebuilt from what
-reached the target, proven in the lab, with none of the PoC's code in it.
+1. **It tells you whether a working exploit is out there.** Before any PoC is judged, PYRE builds the vulnerable
+   target, the first patched release and a mitigated configuration, and proves the bug with its own harmless
+   request (vulnerable hit, patched and mitigated missed). When a PoC fails, it really failed. It didn't just hit
+   a broken lab.
+2. **It catches PoCs that work and backdoor you.** Works and Threat are measured separately in the same run, so a
+   PoC that pops the target and steals your credentials lands in `TROJANIZED` instead of averaging out to "looks
+   fine". Sandboxes that give one malware score, and reproduction tools that only ask "does it work?", both miss this
+   case.
+3. **It turns a trojanized PoC into a clean scanner check.** From the request that reached the target, and nothing
+   from the PoC's code, PYRE builds a detection-only nuclei template, Metasploit auxiliary module and OpenVAS NASL
+   check. Each exported file is run with its own tool in the lab against the vulnerable, patched and mitigated
+   targets before you get it. The backdoor stays behind, the detection comes with you.
+4. **It sees attacks the kernel blocks.** eBPF policies (Tetragon) also hook the seccomp decision and the open
+   call before its path lookup, so a refused container escape or a `docker.sock` open still shows up as an attempt. A fake internet
+   answers every DNS name and terminates TLS, so exfiltration that thinks it's encrypted gets read. Stolen tokens
+   are found even inside base64, hex, gzip or DNS labels.
+5. **It finds vulnerable builds the advisory missed.** A version sweep attacks every release around the advisory's
+   range, and a mitigation stress test mutates the request against fixed builds and your own config. With no hints,
+   it rediscovered CVE-2021-42013, the incomplete fix of CVE-2021-41773.
+6. **Bring your own PoC.** Drop files or a zip into the browser, watch the run live, and get the verdict with its
+   evidence: syscalls, connections, file access, pcap.
+7. **One-click CTF labs.** A working run becomes a challenge: the verified target with a random flag, the clean
+   check as the intended solution, a writeup and hints. PYRE proves the solution works on the vulnerable machine
+   and fails on the patched one before it hands the package over.
+8. **Is my own setup affected?** Upload your Dockerfile, compose file, lockfiles or server config. PYRE answers
+   affected, mitigated or not affected, and can confirm it in the lab on a copy of your setup.
+9. **LLMs that can't flip the verdict.** A static ruleset points to the lines behind each finding, and an optional
+   LLM panel (local models by default) adds notes that must cite real events or source lines. Neither can change
+   the verdict, because a hostile PoC can try prompt injection too.
+10. **No code per CVE.** A CVE is catalog data. Every run is saved and can be judged again with newer checks, with
+    a timeline of what changed.
 
 The full design is in [`docs/DESIGN.md`](docs/DESIGN.md).
 
