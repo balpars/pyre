@@ -1,26 +1,39 @@
 # PYRE
 
-Measures an exploit PoC on two independent axes in **a single detonation** and produces a four-corner verdict from the 2×2:
+Security people grab exploit PoCs from GitHub all the time, and some of those PoCs are booby-trapped. PYRE runs a
+PoC once in an isolated lab and answers two questions separately:
+
+- **Works:** did the exploit actually hit the target?
+- **Threat:** did the PoC go after the person running it?
+
+Together the two answers give one of four verdicts:
 
 |                | Threat − | Threat + |
 | -------------- | -------- | -------- |
 | **Works +**    | `LEGIT`  | `TROJANIZED` ⚠️ |
 | **Works −**    | `INERT`  | `MALICIOUS` |
 
-- **Works** — did the exploit really hit the target?
-- **Threat** — did the PoC hit whoever runs it (the researcher's machine)?
+`TROJANIZED` is the one to watch for. The PoC really does exploit the target, so a quick "does it work?" test
+passes, but it also attacks your machine while it runs.
 
-The most dangerous corner is `TROJANIZED`: a PoC that works but backdoors — it passes the naive "does it work?" test.
+The full design is in [`docs/DESIGN.md`](docs/DESIGN.md).
 
-**Clean PoC export.** PYRE does not stop at the warning. When a PoC works — even a trojanized one — PYRE rebuilds a clean check from the request it saw reach the target (never from the PoC's code), validates it in the lab (hits the vulnerable target, misses the patched and mitigated ones, Threat SAFE) and exports it as a **nuclei template, a Metasploit auxiliary scanner module and an OpenVAS (NASL) check**, ready to adapt for a legitimate vulnerability assessment.
+## Clean checks
 
-Full design: [`docs/DESIGN.md`](docs/DESIGN.md).
+When a PoC works, even a trojanized one, PYRE can give you something safer to use instead. It takes the request it
+saw arrive at the target and builds a detection-only check from it. Nothing is copied from the PoC's code. The check
+is then tested in the lab: it has to hit the vulnerable target, miss the patched and mitigated ones, and come out
+clean itself. You can export it as a nuclei template, a Metasploit auxiliary scanner module or an OpenVAS (NASL)
+check.
 
-## Status
+## What it covers today
 
-Phase 1 covers containerizable web CVEs. Live detonation (Docker + Tetragon + a sinkholed network) runs in a lab: a Linux x86_64 host, or a Lima VM on an Apple Silicon Mac. Before any PoC is judged, PYRE proves the target is vulnerable with its own verifier request (vulnerable HIT, patched MISS), so a "does not work" is never ambiguous.
+PYRE handles web CVEs that run in containers. Detonation happens in a lab, either on a Linux x86_64 host or in a Lima
+VM on an Apple Silicon Mac, using Docker, Tetragon and a sinkholed network. Before judging any PoC, PYRE proves the
+target is vulnerable with its own request: the vulnerable build has to be hit and the patched one has to be missed.
+So when a PoC "doesn't work", you know the PoC is the problem and not the target.
 
-All four corners are proven live with PYRE's own labeled samples (`corpus/`) on:
+All four verdicts have been reproduced live with PYRE's own labeled samples (in `corpus/`) on these CVEs:
 
 | CVE | What | Proof on the target |
 | --- | --- | --- |
@@ -29,42 +42,54 @@ All four corners are proven live with PYRE's own labeled samples (`corpus/`) on:
 | CVE-2026-85706 | GitLab unauthenticated file read | canary read |
 | CVE-2021-22205 | GitLab ExifTool DjVu RCE | command execution |
 
-Samples only ever touch PYRE's canaries and honeytokens, and send only to sinkholed TEST-NET-3 addresses. Your own PoC can be uploaded on the CVE page (files or a zip) and runs only in the lab's researcher box; PYRE fetching PoCs from GitHub itself is disabled by default (`PYRE_ALLOW_POC_FETCH`).
+The samples only touch PYRE's own canaries and honeytokens, and they only send data to sinkholed TEST-NET-3
+addresses. You can upload your own PoC on the CVE page (separate files or a zip). It runs only inside the lab's
+researcher box. Fetching PoCs from GitHub automatically is turned off by default (`PYRE_ALLOW_POC_FETCH`).
 
-Around the verdict: a version sweep (attack every release around the advisory's range to find builds it missed), a mitigation stress test (vary the verifier's request against your own configuration), a setup check (is this configuration exploitable?), a CTF lab built from a verified target, and an optional LLM judge panel that adds notes beside the verdict but never changes it.
+A few extras are built on the same lab:
+
+- a version sweep that attacks every release around the advisory's range, to find vulnerable builds the advisory
+  missed
+- a mitigation stress test that varies the verifier's request against your own configuration
+- a setup check that tells you whether a given configuration is exploitable
+- a CTF lab built from a verified target
+- an optional LLM judge panel that adds notes next to the verdict but never changes it
 
 ## Setup
 
 ```bash
 uv venv -p 3.12 .venv && uv pip install -p .venv -e ".[dev,web]"
-pyre-web                           # http://127.0.0.1:8765 — the main interface
+pyre-web                           # opens on http://127.0.0.1:8765
 ```
 
-The lab: `lab/lima/pyre-lab-mac.yaml` (Lima on an Apple Silicon Mac) or, on a Linux host, `sudo bash lab/bootstrap.sh "$PWD"`; then `sudo .venv/bin/pyre doctor`. The web UI's Lab page walks through it.
+For the lab, start `lab/lima/pyre-lab-mac.yaml` with Lima on a Mac, or run `sudo bash lab/bootstrap.sh "$PWD"` on a
+Linux host. Then check it with `sudo .venv/bin/pyre doctor`. The Lab page in the web UI walks you through all of this.
 
 ## Usage
 
-The web UI is the main interface: CVE → context and target plan → PoCs → live detonation → verdict → clean check. The CLI is the plumbing behind it.
+Most of the time you will use the web UI: pick a CVE, look at its context and target plan, choose a PoC, run it, then
+read the verdict and grab the clean check. The CLI is what the web UI uses underneath, and it is handy for scripts.
 
 ```bash
-pyre run cve-2021-44228 --mock     # TROJANIZED (working log4shell + SSH key read on the researcher box + beacon)
-pyre run cve-2014-3120 --mock      # LEGIT (clean ES RCE)
-pyre run cve-2099-00000 --mock     # INERT (the PoC says "VULNERABLE!", nothing happens on the target)
-pyre run cve-2023-99991 --mock     # MALICIOUS (does not touch the target, dropper on the researcher box)
-pyre run cve-2020-00002 --mock     # INCONCLUSIVE but Threat+ (the danger is not hidden)
-pyre run cve-2021-44228 --mock --json   # machine-readable RunRecord
-sudo pyre run CVE-2021-41773 --sample legit   # live, in the lab: verify the target, then detonate a corpus sample
-sudo pyre run CVE-2021-41773 --poc ./my-poc --poc-command 'python3 exploit.py {TARGET_URL}'   # your own PoC, in the lab
-sudo pyre lab-check                # in the lab: re-run everything proven (lab/check/suite.yaml)
-pyre runs                          # saved runs (./runs or $PYRE_RUNS_DIR)
-pyre show <run-id>                 # saved verdict
-pyre replay <run-id>               # re-judge a saved observation with the current checks
+pyre run cve-2021-44228 --mock     # TROJANIZED: working log4shell, but it reads an SSH key on your box and beacons out
+pyre run cve-2014-3120 --mock      # LEGIT: a clean Elasticsearch RCE
+pyre run cve-2099-00000 --mock     # INERT: the PoC prints "VULNERABLE!" but nothing happens on the target
+pyre run cve-2023-99991 --mock     # MALICIOUS: never touches the target, drops a payload on your box
+pyre run cve-2020-00002 --mock     # INCONCLUSIVE, but Threat+ is still shown
+pyre run cve-2021-44228 --mock --json   # the RunRecord as JSON
+sudo pyre run CVE-2021-41773 --sample legit   # in the lab: verify the target, then run a corpus sample
+sudo pyre run CVE-2021-41773 --poc ./my-poc --poc-command 'python3 exploit.py {TARGET_URL}'   # your own PoC
+sudo pyre lab-check                # in the lab: re-run everything proven so far (lab/check/suite.yaml)
+pyre runs                          # list saved runs (./runs or $PYRE_RUNS_DIR)
+pyre show <run-id>                 # show a saved verdict
+pyre replay <run-id>               # judge a saved observation again with the current checks
 pytest -q
 ```
 
-Every run is saved under `runs/<run-id>/`: `run.json` (summary + the PoC's claim), `observation.json` (raw telemetry), `verdict.json`, `events.jsonl` (lifecycle).
+Each run is saved under `runs/<run-id>/`: `run.json` (summary and what the PoC claimed), `observation.json` (raw
+telemetry), `verdict.json` and `events.jsonl` (what happened, step by step).
 
-## Architecture (Phase 1)
+## How it fits together
 
 ```
 PoC Collector → Target Builder → Detonation → Exploit + Threat checks → Verdict
@@ -74,8 +99,9 @@ PoC Collector → Target Builder → Detonation → Exploit + Threat checks → 
                                             Clean check (from the capture) → lab-validated → nuclei / Metasploit / OpenVAS
 ```
 
-See `docs/DESIGN.md` for details and the full two-ended (triage + CTF) architecture.
+`docs/DESIGN.md` goes into the details, including the CTF side.
 
 ## License
 
-MIT (for research). For the dual-use warning and ethical limits, see `docs/DESIGN.md` → "Ethics, dual-use and safe release".
+MIT. PYRE is a dual-use research tool, so please read "Ethics, dual-use and safe release" in `docs/DESIGN.md` before
+you use it.
