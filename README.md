@@ -3,6 +3,12 @@
 **Does this exploit PoC actually work, and is it attacking you while it runs? PYRE answers both in a single
 detonation.**
 
+<p align="center">
+  <a href="docs/media/pyre-demo.mp4"><img src="docs/media/pyre-demo.gif" width="880"
+    alt="PYRE demo: a PoC uploaded in the web UI runs live in the lab, is judged TROJANIZED with its evidence, and is turned into clean nuclei, Metasploit and OpenVAS checks"></a>
+  <br><sub>A real run in the lab, 90 seconds (the waits are sped up). <a href="docs/media/pyre-demo.mp4">MP4 version</a></sub>
+</p>
+
 A CVE drops, GitHub fills up with PoCs, most of them don't work, and some are booby-trapped. A fake exploit that
 steals your SSH keys is an old trick. The nastier kind really does exploit the target, so you trust it, and robs you
 at the same time. PYRE runs the PoC in an isolated lab, watches the target and your side separately, and gives one
