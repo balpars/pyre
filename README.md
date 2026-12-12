@@ -215,7 +215,7 @@ is to set up:
 
 | Lab | Effort | Isolation | Good for |
 | --- | --- | --- | --- |
-| **Lima VM on your machine** (PYRE's template, recommended) | Lowest: four commands | Good: a VM with no shared folders and no forwarded ports, deleted and recreated in minutes | Trying PYRE out, Apple Silicon Macs, Linux laptops and desktops |
+| **Lima VM on your machine** (PYRE's template, recommended) | Lowest: one click once Lima is installed | Good: a VM with no shared folders and no forwarded ports, deleted and recreated in minutes | Trying PYRE out, Apple Silicon Macs, Linux laptops and desktops |
 | **A VM you already run** (VirtualBox, Proxmox, VMware, KVM, a cloud instance) | Medium | Good, as long as it has no shared folders, shared clipboard or cloud role, and you keep a snapshot | Linux users with a hypervisor, a lab shared by a team |
 | **A spare Linux box** | Medium | Fair: after an escape there is no snapshot to roll back to | Dedicated hardware you can wipe |
 | Your everyday machine or its Docker | | Not supported: PoCs would run next to your files and keys | Never. The isolation check flags it |
@@ -252,18 +252,20 @@ doesn't block, so the call stays yours. Its own ssh connections never forward yo
 2. Install Lima 2.x. On a Mac: `brew install lima`. On Linux, also QEMU (`qemu-system-x86 qemu-utils ovmf` on
    Debian or Ubuntu) and access to `/dev/kvm`.
 
-3. Create the lab VM and install Docker, Tetragon and the lab images in it. This takes a few minutes the first
-   time. The Lab page in the web UI shows the same steps with buttons.
+3. Open the Lab page and click **Create lab**. PYRE creates the VM from its template, copies itself in, installs
+   Docker, Tetragon and the lab images, and runs the lab check. About ten minutes the first time, most of it
+   downloads. **Reset lab** later deletes the VM and builds a clean one, for example after a suspicious run.
 
-   ```bash
-   limactl create --tty=false --name pyre-lab lab/lima/pyre-lab-mac.yaml   # Linux: pyre-lab-linux.yaml
-   limactl start pyre-lab
-   bash lab/sync.sh                   # copies PYRE into the VM
-   limactl shell pyre-lab -- bash -lc 'cd ~/pyre && sudo bash lab/bootstrap.sh'
-   ```
+<details>
+<summary>The same from a terminal</summary>
 
-4. Open the Lab page and click **Run lab check**. Once the checks pass, the lab is ready, and the isolation card
-   shows how well it is isolated.
+```bash
+limactl create --tty=false --name pyre-lab lab/lima/pyre-lab-mac.yaml   # Linux: pyre-lab-linux.yaml
+limactl start pyre-lab
+bash lab/sync.sh
+limactl shell pyre-lab -- bash -lc 'cd ~/pyre && sudo bash lab/bootstrap.sh'
+```
+</details>
 
 ### Use your own lab host
 
@@ -271,16 +273,11 @@ doesn't block, so the call stays yours. Its own ssh connections never forward yo
    as a user with passwordless sudo.
 2. Start the web UI as in step 1 above. On the Lab page, under **Where the lab runs**, choose **A Linux host I run**
    and enter its ssh destination (`user@host` or a Host alias from your ssh config), and the port and key if needed.
-3. Click **Sync code to lab**, then install the lab software on it once:
+3. Click **Install lab software**. PYRE copies itself to the host, installs Docker, Tetragon and the lab images, and
+   runs the lab check.
 
-   ```bash
-   ssh user@lab-host 'cd ~/pyre && sudo bash lab/bootstrap.sh'
-   ```
-
-4. Click **Run lab check**.
-
-The choice is saved in `~/.config/pyre/lab.yaml`. The same host can also be driven from the CLI on the host itself
-(`sudo .venv/bin/pyre doctor`, `lab-check`, `run`).
+The choice is saved in `~/.config/pyre/lab.yaml`. The same host can also be set up and driven from a terminal:
+`bash lab/sync.sh user@host`, then `sudo bash lab/bootstrap.sh` and `sudo .venv/bin/pyre doctor` on the host.
 
 No lab yet? `pyre run <cve> --mock` replays recorded runs, so you can see every verdict without one (see Usage).
 
