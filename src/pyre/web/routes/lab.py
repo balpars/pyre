@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 import shlex
+from collections.abc import Callable
 from typing import Literal
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from ..deps import WebCtx
 from ..jobs import JobIO
 from ..labclient import (
+    BOOTSTRAP,
     CommandResult,
+    OnLine,
 )
 from ..labconn import LabConfig
-
-BOOTSTRAP = "cd ~/pyre && sudo bash lab/bootstrap.sh"
 
 
 def bootstrap_command(cfg: LabConfig) -> str:
@@ -25,7 +26,7 @@ def bootstrap_command(cfg: LabConfig) -> str:
         argv += ["-p", str(cfg.port)]
     if cfg.identity:
         argv += ["-i", cfg.identity]
-    return shlex.join([*argv, cfg.host or "user@lab-host", BOOTSTRAP])
+    return shlex.join([*argv, cfg.host or "user@lab-host", BOOTSTRAP.replace("sudo -n ", "sudo ")])
 
 
 def register(app: FastAPI, w: WebCtx) -> None:
@@ -74,17 +75,56 @@ def register(app: FastAPI, w: WebCtx) -> None:
         labvm.forget()
         return RedirectResponse("/lab#connection", status_code=303)
 
-    @app.post("/lab/doctor")
-    def lab_doctor(request: Request, csrf: str = Form("")) -> RedirectResponse:
-        check_csrf(request, csrf)
-        require_vm()
-
+    def start_doctor() -> str:
         def work(io: JobIO) -> CommandResult:
             res = lab.doctor(io.line)
             io.link("/lab")
             return res
 
-        return to_job(jobs.start("doctor", "Check the lab", work))
+        return jobs.start("doctor", "Check the lab", work).id
+
+    @app.post("/lab/doctor")
+    def lab_doctor(request: Request, csrf: str = Form("")) -> RedirectResponse:
+        check_csrf(request, csrf)
+        require_vm()
+        return RedirectResponse(f"/jobs/{start_doctor()}", status_code=303)
+
+    def setup_job(
+        kind: Literal["lab_create", "lab_install", "lab_reset"],
+        title: str,
+        step: Callable[[OnLine], CommandResult],
+    ) -> RedirectResponse:
+        """Create, install or reset: one lab job at a time, then the lab check runs by itself."""
+        if jobs.running():
+            raise HTTPException(
+                status_code=409,
+                detail="Another job is running. Setting the lab up waits until it finishes.",
+            )
+
+        def work(io: JobIO) -> CommandResult:
+            res = step(io.line)
+            if res.ok:
+                io.link(f"/jobs/{start_doctor()}")
+            else:
+                io.link("/lab")
+            return res
+
+        return to_job(jobs.start(kind, title, work))
+
+    @app.post("/lab/create")
+    def lab_create(request: Request, csrf: str = Form("")) -> RedirectResponse:
+        check_csrf(request, csrf)
+        return setup_job("lab_create", "Create the lab", labvm.create)
+
+    @app.post("/lab/install")
+    def lab_install(request: Request, csrf: str = Form("")) -> RedirectResponse:
+        check_csrf(request, csrf)
+        return setup_job("lab_install", "Install lab software", labvm.install)
+
+    @app.post("/lab/reset")
+    def lab_reset(request: Request, csrf: str = Form("")) -> RedirectResponse:
+        check_csrf(request, csrf)
+        return setup_job("lab_reset", "Reset the lab", labvm.reset)
 
     @app.post("/lab/vm/start")
     def lab_vm_start(request: Request, csrf: str = Form("")) -> RedirectResponse:

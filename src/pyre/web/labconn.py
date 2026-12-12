@@ -25,8 +25,9 @@ from pydantic import BaseModel, ValidationError
 
 from ..errors import InputError
 
-LIMA_HOST = "lima-pyre-lab"
-LIMA_SSH_CONFIG = Path.home() / ".lima" / "pyre-lab" / "ssh.config"
+LIMA_VM = "pyre-lab"
+LIMA_HOST = f"lima-{LIMA_VM}"
+LIMA_SSH_CONFIG = Path.home() / ".lima" / LIMA_VM / "ssh.config"
 DEFAULT_CONFIG = Path.home() / ".config" / "pyre" / "lab.yaml"
 
 # Options on every ssh call, before any config file is read (the first value wins in ssh).
@@ -124,15 +125,19 @@ class LabConnection:
         return ["ssh", *COMMON_SSH_OPTS, *self.opts, *extra]
 
     def sync_args(self) -> list[str]:
-        """Arguments for `lab/sync.sh`: none for Lima (it finds Lima's ssh config itself)."""
-        if self.kind == "lima":
-            return []
+        """Arguments for `lab/sync.sh`: the destination, then the ssh options."""
         return [self.host, *COMMON_SSH_OPTS, *self.opts]
+
+
+def lima_connection(name: str = LIMA_VM, ssh_config: Path | None = None) -> LabConnection:
+    """Lima writes an ssh config per VM; its host is `lima-<name>`."""
+    cfg = ssh_config or Path.home() / ".lima" / name / "ssh.config"
+    return LabConnection("lima", f"lima-{name}", ("-F", str(cfg)))
 
 
 def connection(cfg: LabConfig, lima_ssh_config: Path = LIMA_SSH_CONFIG) -> LabConnection:
     if cfg.kind == "lima":
-        return LabConnection("lima", LIMA_HOST, ("-F", str(lima_ssh_config)))
+        return lima_connection(LIMA_VM, lima_ssh_config)
     opts: list[str] = ["-o", "StrictHostKeyChecking=accept-new"]
     if cfg.port:
         opts += ["-p", str(cfg.port)]

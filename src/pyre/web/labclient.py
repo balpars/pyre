@@ -30,12 +30,14 @@ from ..context import normalize_cve
 from ..endpoints import normalize_endpoints
 from ..errors import InputError
 from ..user_poc import UserPoc
-from .labconn import LabConnection, LabSettings
+from .labconn import LIMA_VM, LabConnection, LabSettings, lima_connection
 
-LAB_VM = "pyre-lab"
+LAB_VM = LIMA_VM
 REPO_ROOT = Path(__file__).resolve().parents[3]  # when installed from the source tree: repo root
 # sudo -n: fail at once instead of waiting for a password nobody can type (no tty over ssh).
 REMOTE_PREFIX = "cd ~/pyre && sudo -n PYTHONDONTWRITEBYTECODE=1 .venv/bin/pyre"
+# Installs Docker, Tetragon with PYRE's policies, and the lab images (idempotent).
+BOOTSTRAP = "cd ~/pyre && sudo -n bash lab/bootstrap.sh"
 VARIANTS = ("vulnerable", "patched", "mitigated")
 _UNREACHABLE = (255, 124, 127)  # ssh could not connect / timed out / could not start
 
@@ -140,8 +142,10 @@ def run_streaming(
     timeout: float,
     on_line: OnLine | None = None,
     stdin_text: str | None = None,
+    stream_stdout: bool = False,
 ) -> CommandResult:
-    """Run the command with an argument list; pass stderr lines to `on_line` as they come.
+    """Run the command with an argument list; pass stderr lines to `on_line` as they come
+    (stdout lines too with `stream_stdout`, for setup scripts that log there).
     `stdin_text` is written to the command's stdin (then closed), e.g. files that must not go on
     a command line or to disk."""
     try:
@@ -168,7 +172,9 @@ def run_streaming(
                 cb(line.rstrip("\n"))
 
     threads = [
-        threading.Thread(target=pump, args=(proc.stdout, out, None), daemon=True),
+        threading.Thread(
+            target=pump, args=(proc.stdout, out, on_line if stream_stdout else None), daemon=True
+        ),
         threading.Thread(target=pump, args=(proc.stderr, err, on_line), daemon=True),
     ]
     for t in threads:
@@ -453,6 +459,13 @@ class VmStatus:
 Runner = Callable[..., CommandResult]
 
 
+@dataclass(frozen=True)
+class Step:
+    title: str
+    argv: list[str]
+    timeout: float
+
+
 class LabVm:
     """Whether the lab is up. A Lima VM: status and start via `limactl` on this machine. A lab
     over ssh: whether ssh gets through (the user starts that machine). Code sync via
@@ -479,7 +492,10 @@ class LabVm:
 
     @property
     def conn(self) -> LabConnection:
-        return self.settings.connection()
+        conn = self.settings.connection()
+        if not conn.remote and self.name != LAB_VM:
+            return lima_connection(self.name)  # another Lima VM (tests, a second lab)
+        return conn
 
     def status(self) -> VmStatus:
         with self._lock:
@@ -492,8 +508,10 @@ class LabVm:
         conn = self.conn
         if conn.remote:
             res = self.runner([*conn.ssh(), conn.host, "true"], timeout=15)
-            st = VmStatus("Running", remote=True) if res.ok else VmStatus(
-                "unreachable", _last_line(res.error_text()), remote=True
+            st = (
+                VmStatus("Running", remote=True)
+                if res.ok
+                else VmStatus("unreachable", _last_line(res.error_text()), remote=True)
             )
         else:
             res = self.runner(["limactl", "list", "--json", self.name], timeout=15)
@@ -505,6 +523,118 @@ class LabVm:
     def forget(self) -> None:
         with self._lock:
             self._cached = None
+
+    # ------------------------------------------------------------------ setting the lab up
+
+    def bootstrap_argv(self) -> list[str]:
+        conn = self.conn
+        if conn.remote:
+            return [*conn.ssh(), conn.host, BOOTSTRAP]
+        return ["limactl", "shell", self.name, "--", "bash", "-lc", BOOTSTRAP]
+
+    def _install_steps(self) -> list[Step]:
+        return [
+            Step(
+                "Copy PYRE into the lab",
+                ["bash", str(self.sync_script), *self.conn.sync_args()],
+                900,
+            ),
+            Step(
+                "Install Docker, Tetragon and the lab images (a few minutes)",
+                self.bootstrap_argv(),
+                3600,
+            ),
+        ]
+
+    def _run_steps(self, steps: list[Step], on_line: OnLine | None) -> CommandResult:
+        say = on_line or (lambda _line: None)
+        res = CommandResult(0, "", "")
+        try:
+            for n, step in enumerate(steps, 1):
+                say(f"== Step {n} of {len(steps)}: {step.title}")
+                res = self.runner(
+                    step.argv, timeout=step.timeout, on_line=on_line, stream_stdout=True
+                )
+                if not res.ok:
+                    return CommandResult(
+                        res.returncode,
+                        res.stdout,
+                        f"Step {n} ({step.title}) failed.\n{res.error_text()}",
+                    )
+            say("== Done. Next: the lab check.")
+            return res
+        finally:
+            self.forget()
+
+    def _setup_problem(self) -> str | None:
+        if not self.can_sync:
+            return "lab/sync.sh not found: setting up a lab needs PYRE's source checkout."
+        if self.conn.remote:
+            return None
+        if not self.host.template:
+            return self.host.needs
+        if not self.template_found:
+            return f"The Lima template {self.host.template} is not in this installation."
+        return None
+
+    def create(self, on_line: OnLine | None = None) -> CommandResult:
+        """A Lima lab from nothing: create the VM from this host's template, start it, copy PYRE
+        in, install the lab software. Steps already done (VM exists, VM running) are skipped."""
+        if self.conn.remote:
+            return CommandResult(2, "", "This lab is a host you run. Use Install lab software.")
+        problem = self._setup_problem()
+        if problem:
+            return CommandResult(2, "", problem)
+        self.forget()
+        st = self.status()
+        if st.status == "no-lima":
+            return CommandResult(127, "", f"Lima is not installed. {self.host.needs}")
+        if st.status == "unknown":
+            return CommandResult(1, "", f"Could not read the VM's state: {st.detail}")
+        steps: list[Step] = []
+        if st.status == "missing":
+            template = str(self.repo_root / str(self.host.template))
+            steps.append(
+                Step(
+                    "Create the VM (downloads Ubuntu 24.04 the first time)",
+                    ["limactl", "create", "--tty=false", "--name", self.name, template],
+                    1800,
+                )
+            )
+        if not st.running:
+            steps.append(Step("Start the VM", ["limactl", "start", "--tty=false", self.name], 900))
+        return self._run_steps([*steps, *self._install_steps()], on_line)
+
+    def install(self, on_line: OnLine | None = None) -> CommandResult:
+        """Copy PYRE into a lab that is up and install the lab software (Lima VM or your host)."""
+        problem = self._setup_problem()
+        if problem:
+            return CommandResult(2, "", problem)
+        if not self.status().running:
+            return CommandResult(2, "", "The lab is not up. Start it first.")
+        return self._run_steps(self._install_steps(), on_line)
+
+    def reset(self, on_line: OnLine | None = None) -> CommandResult:
+        """Delete the Lima VM and create it again: a clean lab after a suspicious run."""
+        if self.conn.remote:
+            return CommandResult(
+                2, "", "PYRE does not delete a host you run. Restore your snapshot."
+            )
+        problem = self._setup_problem()
+        if problem:
+            return CommandResult(2, "", problem)
+        say = on_line or (lambda _line: None)
+        say("== Delete the VM")
+        res = self.runner(
+            ["limactl", "delete", "--force", self.name], timeout=300, on_line=on_line,
+            stream_stdout=True,
+        )  # fmt: skip
+        self.forget()
+        if not res.ok:
+            return CommandResult(
+                res.returncode, res.stdout, f"Could not delete the VM.\n{res.error_text()}"
+            )
+        return self.create(on_line)
 
     def start(self, on_line: OnLine | None = None) -> CommandResult:
         self.forget()

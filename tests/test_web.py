@@ -300,10 +300,11 @@ class FakeLimactl:
 
     def __init__(self, status: str = "Running") -> None:
         self.status = status
+        self.fail_bootstrap = False
         self.calls: list[list[str]] = []
 
     def __call__(
-        self, argv: Sequence[str], *, timeout: float, on_line: OnLine | None = None
+        self, argv: Sequence[str], *, timeout: float, on_line: OnLine | None = None, **_kw: object
     ) -> CommandResult:
         argv = list(argv)
         self.calls.append(argv)
@@ -316,6 +317,16 @@ class FakeLimactl:
                 on_line("booting")
             self.status = "Running"
             return CommandResult(0, "", "")
+        if argv[:2] == ["limactl", "create"]:
+            self.status = "Stopped"
+            return CommandResult(0, "", "")
+        if argv[:2] == ["limactl", "delete"]:
+            self.status = "missing"
+            return CommandResult(0, "", "")
+        if argv[:2] == ["limactl", "shell"]:
+            if self.fail_bootstrap:
+                return CommandResult(1, "", "apt-get: network unreachable")
+            return CommandResult(0, "[bootstrap] done\n", "")
         if argv[:1] == ["bash"]:
             return CommandResult(0, "synced\n", "")
         return CommandResult(2, "", "unknown")
@@ -692,7 +703,7 @@ def test_lab_sync_needs_source_checkout(
     (tmp_path / "lab" / "sync.sh").write_text("#!/bin/sh\n")
     job = _wait(client, _post(client, "/lab/sync"))
     assert job.status == "done"
-    assert ["bash", str(tmp_path / "lab" / "sync.sh")] in limactl.calls
+    assert any(a[:3] == ["bash", str(tmp_path / "lab" / "sync.sh"), "lima-pyre-lab"] for a in limactl.calls)
 
 
 @pytest.mark.parametrize(
@@ -741,7 +752,7 @@ class FakeSsh:
         self.calls: list[list[str]] = []
 
     def __call__(
-        self, argv: Sequence[str], *, timeout: float, on_line: OnLine | None = None
+        self, argv: Sequence[str], *, timeout: float, on_line: OnLine | None = None, **_kw: object
     ) -> CommandResult:
         argv = list(argv)
         self.calls.append(argv)
@@ -776,7 +787,8 @@ def test_destination_and_connection() -> None:
     assert argv[-2] == "lab-alias" and argv[-1].endswith("pyre doctor --json")
     assert "sudo -n" in argv[-1]  # never waits for a password
     assert conn.sync_args()[0] == "lab-alias" and "ForwardAgent=no" in conn.sync_args()
-    assert connection(LabConfig()).sync_args() == []  # sync.sh finds Lima's config itself
+    lima = connection(LabConfig()).sync_args()
+    assert lima[0] == "lima-pyre-lab" and "-F" in lima  # always explicit, never a guess
 
 
 def test_remote_lab_status_and_setup(fake: FakeLab, runs_dir: Path, tmp_path: Path) -> None:
@@ -863,6 +875,116 @@ def test_isolation_weak_spots_only_warn(
     home = client.get("/").text
     assert "The lab&#39;s isolation has weak spots." in home and "bare metal" in home
     assert "not isolated" not in home
+
+
+# --------------------------------------------------------------------------- create, install, reset
+
+
+def _source_tree(root: Path) -> None:
+    """What setting up a lab needs from the checkout: sync.sh and the Lima templates."""
+    (root / "lab" / "lima").mkdir(parents=True)
+    (root / "lab" / "sync.sh").write_text("#!/bin/sh\n")
+    for name in ("pyre-lab-mac.yaml", "pyre-lab-linux.yaml"):
+        (root / "lab" / "lima" / name).write_text("mounts: []\n")
+
+
+def _linux_vm(limactl: FakeLimactl, root: Path) -> LabVm:
+    return LabVm(runner=limactl, repo_root=root, cache_s=0, host=host_support("Linux", "x86_64"))
+
+
+def test_create_lab_from_nothing(fake: FakeLab, runs_dir: Path, tmp_path: Path) -> None:
+    _source_tree(tmp_path)
+    limactl = FakeLimactl("missing")
+    with TestClient(create_app(fake, runs_dir=runs_dir, vm=_linux_vm(limactl, tmp_path)), base_url=BASE) as c:
+        c.get("/lab")
+        text = c.get("/lab").text
+        assert 'action="/lab/create"' in text and "Create lab" in text
+        assert 'href="/lab#setup"' in c.get("/").text
+        limactl.calls.clear()
+        job = _wait(c, _post(c, "/lab/create"))
+        assert job.status == "done", job.error
+        steps = [a for a in limactl.calls if a[:2] != ["limactl", "list"]]
+        template = str(tmp_path / "lab/lima/pyre-lab-linux.yaml")
+        assert steps[0] == ["limactl", "create", "--tty=false", "--name", "pyre-lab", template]
+        assert steps[1] == ["limactl", "start", "--tty=false", "pyre-lab"]
+        assert steps[2][:3] == ["bash", str(tmp_path / "lab/sync.sh"), "lima-pyre-lab"]
+        assert steps[3][:4] == ["limactl", "shell", "pyre-lab", "--"]
+        assert steps[3][-1] == "cd ~/pyre && sudo -n bash lab/bootstrap.sh"
+        assert any("Step 4 of 4" in line for line in job.lines)
+        assert job.link and job.link.startswith("/jobs/")  # on to the lab check
+        doctor = _wait(c, job.link)
+        assert doctor.kind == "doctor" and ["doctor", "--json"] in fake.calls
+        text = c.get("/lab").text
+        assert 'action="/lab/create"' not in text and 'action="/lab/reset"' in text
+
+
+def test_create_lab_stops_at_the_failing_step(fake: FakeLab, runs_dir: Path, tmp_path: Path) -> None:
+    _source_tree(tmp_path)
+    limactl = FakeLimactl("Stopped")  # VM exists: no create step
+    limactl.fail_bootstrap = True
+    with TestClient(create_app(fake, runs_dir=runs_dir, vm=_linux_vm(limactl, tmp_path)), base_url=BASE) as c:
+        c.get("/lab")
+        job = _wait(c, _post(c, "/lab/create"))
+        assert job.status == "failed" and job.link == "/lab"
+        assert "Step 3 (Install Docker" in (job.error or "") and "network unreachable" in (job.error or "")
+        assert not any(a[:2] == ["limactl", "create"] for a in limactl.calls)
+        assert fake.calls == []  # no lab check after a failed setup
+
+
+def test_reset_lab_deletes_and_creates_again(fake: FakeLab, runs_dir: Path, tmp_path: Path) -> None:
+    _source_tree(tmp_path)
+    limactl = FakeLimactl("Running")
+    with TestClient(create_app(fake, runs_dir=runs_dir, vm=_linux_vm(limactl, tmp_path)), base_url=BASE) as c:
+        c.get("/lab")
+        assert "Delete the lab VM and create it again?" in c.get("/lab").text
+        limactl.calls.clear()
+        job = _wait(c, _post(c, "/lab/reset"))
+        assert job.status == "done", job.error
+        steps = [a[:2] for a in limactl.calls if a[:2] != ["limactl", "list"]]
+        assert steps[:4] == [
+            ["limactl", "delete"], ["limactl", "create"], ["limactl", "start"], ["bash", str(tmp_path / "lab/sync.sh")],
+        ]
+
+
+def test_no_lima_shows_how_to_install_it(fake: FakeLab, runs_dir: Path, tmp_path: Path) -> None:
+    _source_tree(tmp_path)
+    text = _lab_with(host_support("Darwin", "arm64"), "no-lima", fake, runs_dir, tmp_path)
+    assert "Install Lima 2.x" in text and "brew install lima" in text
+    assert 'action="/lab/create"' not in text
+
+
+def test_install_on_your_own_host(fake: FakeLab, runs_dir: Path, tmp_path: Path) -> None:
+    _source_tree(tmp_path)
+    ssh = FakeSsh(up=True)
+    with _remote_client(fake, runs_dir, tmp_path, ssh) as c:
+        c.get("/lab")
+        _wait(c, _post(c, "/lab/doctor"))
+        fake.calls.clear()
+        # the lab check failed on a fresh host: the setup card offers the install
+        assert 'action="/lab/install"' in c.get("/lab").text
+        assert 'action="/lab/reset"' not in c.get("/lab").text  # PYRE never deletes your host
+        job = _wait(c, _post(c, "/lab/install"))
+        assert job.status == "done", job.error
+        sync, boot = [a for a in ssh.calls if a[-1] != "true"][-2:]
+        assert sync[:3] == ["bash", str(tmp_path / "lab/sync.sh"), "pyre@lab.test"]
+        assert boot[0] == "ssh" and boot[-2] == "pyre@lab.test"
+        assert boot[-1] == "cd ~/pyre && sudo -n bash lab/bootstrap.sh"
+        assert "ForwardAgent=no" in boot
+        _wait(c, job.link)
+        assert ["doctor", "--json"] in fake.calls
+
+
+def test_setup_waits_for_running_jobs(client: TestClient) -> None:
+    import threading
+
+    gate = threading.Event()
+    jobs = client.app.state.jobs  # type: ignore[attr-defined]
+    jobs.start("sweep", "busy", lambda io: (gate.wait(5), CommandResult(0, "", ""))[1])
+    try:
+        res = client.post("/lab/reset", data={"csrf": _csrf(client)}, follow_redirects=False)
+        assert res.status_code == 409 and "Another job is running" in res.text
+    finally:
+        gate.set()
 
 
 # --------------------------------------------------------------------------- host support

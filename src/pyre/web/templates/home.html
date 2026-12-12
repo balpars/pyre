@@ -33,6 +33,8 @@
     <div class="card-foot">
       {% if not lab_state.vm.running and lab_state.vm.remote %}
         <a class="btn btn-sm" href="/lab">{{ ui.icon("server", "sm") }}Lab settings</a>
+      {% elif lab_state.vm.needs_setup %}
+        <a class="btn btn-sm btn-primary" href="/lab#setup">{{ ui.icon("server", "sm") }}Set up the lab</a>
       {% elif not lab_state.vm.running %}
         <form method="post" action="/lab/vm/start" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit">{{ ui.icon("power", "sm") }}Start VM</button></form>
       {% else %}

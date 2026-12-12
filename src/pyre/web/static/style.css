@@ -688,3 +688,5 @@ textarea.code-edit:focus { outline: none; border-color: var(--ember); box-shadow
 /* Isolation warning above every page */
 .iso-banner { margin-bottom: 1rem; }
 .check.s-info .name .icon { color: var(--target); }
+details > summary { cursor: pointer; font-size: 0.85rem; }
+details > summary:hover { color: var(--text); }

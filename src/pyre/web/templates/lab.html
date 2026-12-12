@@ -39,31 +39,42 @@
   {% if not st.vm.running %}<div class="callout warn">{{ ui.icon("alert") }}<div class="grow"><b>ssh does not get through.</b> {{ st.vm.detail }}</div></div>{% endif %}
   <ol class="setup-steps">
     <li><b>A machine only for the lab</b>: Ubuntu 24.04 on x86_64, ideally a VM you can snapshot. No shared folders, no shared clipboard, no cloud role. Log in with an ssh key as a user with passwordless sudo.</li>
-    <li><b>Sync code to lab</b>, using the button below.</li>
-    <li><b>Install Docker, Tetragon and the lab images</b> on it (a few minutes):
-      <pre class="console">{{ bootstrap_cmd }}</pre></li>
-    <li><b>Run lab check.</b> Every check should pass, and the isolation check shows what to tighten.</li>
+    <li><b>Install lab software.</b> PYRE copies itself to the host and installs Docker, Tetragon and the lab images (a few minutes), then runs the lab check.</li>
   </ol>
+  <div class="card-foot">
+    {% if can_sync %}
+    <form method="post" action="/lab/install" data-busy="Installing…">{{ ui.csrf_field(csrf) }}<button class="btn btn-primary btn-sm" type="submit" {{ "disabled" if not st.vm.running }}>{{ ui.icon("server", "sm") }}Install lab software</button></form>
+    {% else %}<span class="muted">Needs PYRE's source checkout.</span>{% endif %}
+  </div>
+  <details class="mt-s"><summary class="muted">Prefer the terminal?</summary>
+    <pre class="console">bash lab/sync.sh {{ st.conn.host }}{% if lab_cfg.port %} -p {{ lab_cfg.port }}{% endif %}{% if lab_cfg.identity %} -i {{ lab_cfg.identity }}{% endif %}
+{{ bootstrap_cmd }}</pre></details>
 </section>
 {% endif %}
 
 {% if st.vm.needs_setup and not st.conn.remote %}
-<section class="card" id="setup">
+<section class="card mt" id="setup">
   <div class="card-head"><h2>{{ ui.icon("server") }}Set up the lab</h2><span class="chip">{{ host.name }}</span></div>
   {% if not host.template %}
   <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>This machine can't run the lab yet.</b> {{ host.needs }}</div></div>
-  {% else %}
+  {% elif st.vm.status == "no-lima" %}
   <p class="prose">One-time setup. {{ host.needs }}</p>
   <ol class="setup-steps">
-    {% if st.vm.status == "no-lima" %}<li><b>Install Lima 2.x</b> (lima-vm.io), then reload this page.</li>{% endif %}
-    <li><b>Create the VM</b> from the repository root. It downloads Ubuntu 24.04.
-      <pre class="console">limactl create --tty=false --name pyre-lab {{ host.template }}</pre></li>
-    <li><b>Start VM</b>, then <b>Sync code to lab</b>, using the buttons below.</li>
-    <li><b>Install Docker, Tetragon and the lab images</b> (a few minutes):
-      <pre class="console">limactl shell pyre-lab -- bash -lc 'cd ~/pyre &amp;&amp; sudo bash lab/bootstrap.sh'</pre></li>
-    <li><b>Run lab check.</b> Every check should pass before the first detonation.</li>
+    <li><b>Install Lima 2.x</b> (lima-vm.io; on a Mac: <code>brew install lima</code>), then reload this page.</li>
+    <li><b>Create lab</b> with one click.</li>
   </ol>
-  {% if not template_found %}<p class="muted mt">The template ships with the source checkout, and this installation doesn't include it.</p>{% endif %}
+  {% elif not template_found or not can_sync %}
+  <p class="muted">The Lima template (<code>{{ host.template }}</code>) ships with PYRE's source checkout, and this installation doesn't include it.</p>
+  {% else %}
+  <p class="prose">One click: PYRE creates the VM from its template (no shared folders, no forwarded ports), copies itself in, installs Docker, Tetragon and the lab images, then runs the lab check. About 10 minutes the first time, most of it downloads. {{ host.needs }}</p>
+  <div class="card-foot">
+    <form method="post" action="/lab/create" data-busy="Creating…">{{ ui.csrf_field(csrf) }}<button class="btn btn-primary btn-sm" type="submit">{{ ui.icon("server", "sm") }}Create lab</button></form>
+  </div>
+  <details class="mt-s"><summary class="muted">Prefer the terminal?</summary>
+    <pre class="console">limactl create --tty=false --name pyre-lab {{ host.template }}
+limactl start pyre-lab
+bash lab/sync.sh
+limactl shell pyre-lab -- bash -lc 'cd ~/pyre &amp;&amp; sudo bash lab/bootstrap.sh'</pre></details>
   {% endif %}
 </section>
 {% endif %}
@@ -82,7 +93,10 @@
     <div class="card-foot">
       {% if not st.vm.running %}
       <form method="post" action="/lab/vm/start" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-primary btn-sm" type="submit" {{ "disabled" if st.vm.needs_setup }}>{{ ui.icon("power", "sm") }}Start VM</button></form>
-      {% else %}<span class="muted">Running. Detonations and target actions are available.</span>{% endif %}
+      {% else %}<span class="muted">Running.</span>{% endif %}
+      {% if not st.vm.needs_setup and can_sync and template_found %}
+      <form method="post" action="/lab/reset" data-confirm="Delete the lab VM and create it again? Runs already copied to this machine stay. Targets and CTF machines in the VM are gone. About 10 minutes." data-busy="Resetting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm btn-danger" type="submit" title="Delete the VM and create a clean one, for example after a suspicious run">{{ ui.icon("refresh", "sm") }}Reset lab</button></form>
+      {% endif %}
     </div>
     {% endif %}
   </section>
