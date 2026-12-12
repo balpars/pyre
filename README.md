@@ -5,8 +5,8 @@ detonation.**
 
 <p align="center">
   <a href="docs/media/pyre-demo.mp4"><img src="docs/media/pyre-demo.gif" width="880"
-    alt="PYRE demo: a PoC uploaded in the web UI runs live in the lab, is judged TROJANIZED with its evidence, and is turned into clean nuclei, Metasploit and OpenVAS checks"></a>
-  <br><sub>A real run in the lab, 90 seconds (the waits are sped up). <a href="docs/media/pyre-demo.mp4">MP4 version</a></sub>
+    alt="PYRE demo: a PoC uploaded in the web UI runs live in the lab, is judged TROJANIZED with its evidence, and is turned into clean nuclei, Metasploit and OpenVAS checks, then the lab isolation check"></a>
+  <br><sub>A real run in the lab, 100 seconds (the waits are sped up). <a href="docs/media/pyre-demo.mp4">MP4 version</a></sub>
 </p>
 
 A CVE drops, GitHub fills up with PoCs, most of them don't work, and some are booby-trapped. A fake exploit that
