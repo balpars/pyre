@@ -69,6 +69,7 @@
   <p class="prose">One click: PYRE creates the VM from its template (no shared folders, no forwarded ports), copies itself in, installs Docker, Tetragon and the lab images, then runs the lab check. About 10 minutes the first time, most of it downloads. {{ host.needs }}</p>
   <div class="card-foot">
     <form method="post" action="/lab/create" data-busy="Creating…">{{ ui.csrf_field(csrf) }}<button class="btn btn-primary btn-sm" type="submit">{{ ui.icon("server", "sm") }}Create lab</button></form>
+    <span class="chip">planned: prebuilt lab image, one download of a few minutes</span>
   </div>
   <details class="mt-s"><summary class="muted">Prefer the terminal?</summary>
     <pre class="console">limactl create --tty=false --name pyre-lab {{ host.template }}

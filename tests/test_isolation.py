@@ -92,6 +92,8 @@ def test_host_shares() -> None:
     assert ro.status is IsoStatus.WARN and "read-only" in ro.detail
     volume = _mounts(*base, "nas:/v /var/lib/docker/volumes/x/_data nfs4 rw 0 0")
     assert volume.status is IsoStatus.OK
+    rosetta = _mounts(*base, "vz-rosetta /mnt/lima-rosetta virtiofs rw,relatime 0 0")
+    assert rosetta.status is IsoStatus.OK  # Lima on a Mac: the translator, not your files
 
 
 def _ss(out: str) -> IsoCheck:

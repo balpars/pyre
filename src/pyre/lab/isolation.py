@@ -125,6 +125,8 @@ def host_shares(shell: Shell) -> IsoCheck:
         where = parts[1].replace("\\040", " ")
         if where.startswith("/var/lib/docker/"):
             continue  # a container's own volume
+        if parts[0] == "vz-rosetta":
+            continue  # Apple's Rosetta translator (Lima on a Mac), not the user's files
         (readonly if "ro" in parts[3].split(",") else writable).append(f"{where} ({parts[2]})")
     fix = "Remove the shared folders (Lima: `mounts: []`, VirtualBox: Shared Folders, VMware: Shared Folders)."
     if writable:

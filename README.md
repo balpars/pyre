@@ -255,6 +255,7 @@ doesn't block, so the call stays yours. Its own ssh connections never forward yo
 3. Open the Lab page and click **Create lab**. PYRE creates the VM from its template, copies itself in, installs
    Docker, Tetragon and the lab images, and runs the lab check. About ten minutes the first time, most of it
    downloads. **Reset lab** later deletes the VM and builds a clean one, for example after a suspicious run.
+   Planned: a prebuilt lab image, so creating or resetting the lab becomes a single download of a few minutes.
 
 <details>
 <summary>The same from a terminal</summary>
