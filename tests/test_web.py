@@ -497,6 +497,9 @@ def test_detonation_streams_imports_and_links_to_verdict(
     job_id = _job_id(loc)
     page = client.get(loc).text
     assert 'data-kind="detonate"' in page and "Lifecycle" in page
+    # The live verdict reveal reads its one-line meaning from the page, one per corner.
+    assert '<i data-v="TROJANIZED">Works, and attacks whoever runs it</i>' in page
+    assert all(f'data-v="{v}"' in page for v in ("LEGIT", "INERT", "MALICIOUS", "INCONCLUSIVE"))
 
     with client.stream("GET", f"/jobs/{job_id}/events") as stream:
         body = "".join(stream.iter_text())

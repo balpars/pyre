@@ -690,3 +690,78 @@ textarea.code-edit:focus { outline: none; border-color: var(--ember); box-shadow
 .check.s-info .name .icon { color: var(--target); }
 details > summary { cursor: pointer; font-size: 0.85rem; }
 details > summary:hover { color: var(--text); }
+
+/* Live run: the PoC detonates (flash, shock rings, sparks, screen shake), then the verdict is revealed.
+   Built by app.js on the job page only while the run is followed live. */
+.fx-layer { position: fixed; inset: 0; z-index: 90; pointer-events: none; display: grid; place-items: center; overflow: hidden; }
+.fx-flash {
+  position: absolute; inset: -25%;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 244, 228, 0.95) 0, rgba(255, 150, 70, 0.75) 10%,
+    rgba(255, 106, 44, 0.32) 26%, transparent 52%);
+  animation: fx-flash 950ms ease-out forwards;
+}
+@keyframes fx-flash { 0% { opacity: 0; transform: scale(0.35); } 12% { opacity: 1; } 100% { opacity: 0; transform: scale(1.25); } }
+.fx-ring {
+  position: absolute; border-radius: 50%; border: 8px solid var(--ember);
+  box-shadow: 0 0 28px var(--ember), inset 0 0 18px rgba(255, 106, 44, 0.5);
+  animation: fx-ring 1000ms cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+.fx-ring.r2 { border-color: #ffd29a; animation-delay: 140ms; animation-duration: 1150ms; }
+@keyframes fx-ring {
+  from { width: 0; height: 0; opacity: 1; border-width: 10px; }
+  to { width: 160vmax; height: 160vmax; opacity: 0; border-width: 1px; }
+}
+.fx-spark {
+  position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #ffe2b8;
+  box-shadow: 0 0 12px var(--ember), 0 0 4px #fff; animation: fx-spark 900ms cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+}
+@keyframes fx-spark { from { transform: translate(0, 0) scale(1.2); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; } }
+.fx-label {
+  position: relative; font-family: var(--mono); font-weight: 700; font-size: clamp(1.05rem, 2.4vw, 1.7rem);
+  letter-spacing: 0.42em; text-transform: uppercase; color: #fff; text-shadow: 0 0 18px var(--ember), 0 0 4px var(--ember);
+  animation: fx-label 1250ms ease-out forwards;
+}
+@keyframes fx-label { 0% { opacity: 0; transform: scale(1.7); } 18% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: scale(0.97); } }
+.fx-shake { animation: fx-shake 700ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+@keyframes fx-shake {
+  8% { transform: translate(-10px, 5px) rotate(-0.5deg); }
+  16% { transform: translate(9px, -7px) rotate(0.5deg); }
+  26% { transform: translate(-8px, -4px) rotate(-0.3deg); }
+  36% { transform: translate(7px, 6px) rotate(0.3deg); }
+  48% { transform: translate(-5px, -3px); }
+  60% { transform: translate(4px, 3px); }
+  74% { transform: translate(-2px, 1px); }
+  100% { transform: none; }
+}
+
+.fx-reveal {
+  --fx: var(--ember);
+  position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1.1rem; padding: 2rem; text-align: center; cursor: pointer;
+  background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--fx) 24%, transparent) 0, rgba(8, 9, 11, 0.94) 58%);
+  backdrop-filter: blur(6px); animation: fx-in 320ms ease-out both;
+}
+.fx-reveal[data-v="LEGIT"] { --fx: var(--ok); }
+.fx-reveal[data-v="INERT"] { --fx: var(--inert); }
+.fx-reveal[data-v="MALICIOUS"] { --fx: var(--bad); }
+.fx-reveal[data-v="TROJANIZED"] { --fx: var(--troj); }
+.fx-reveal[data-v="INCONCLUSIVE"] { --fx: var(--warn); }
+.fx-reveal.out { animation: fx-out 380ms ease-in forwards; }
+.fx-reveal .fx-eyebrow { font-family: var(--mono); font-size: 0.85rem; letter-spacing: 0.34em; text-transform: uppercase; color: #aab1bd; animation: fx-in 400ms ease-out both; }
+.fx-reveal .fx-word {
+  font-weight: 800; font-size: clamp(2.8rem, 9vw, 6.8rem); line-height: 1; letter-spacing: 0.06em; color: var(--fx);
+  text-shadow: 0 0 46px color-mix(in srgb, var(--fx) 65%, transparent);
+  animation: fx-word 950ms cubic-bezier(0.2, 0.9, 0.2, 1) 160ms both;
+}
+@keyframes fx-word {
+  from { opacity: 0; transform: scale(1.9); filter: blur(16px); letter-spacing: 0.5em; }
+  to { opacity: 1; transform: none; filter: none; letter-spacing: 0.06em; }
+}
+.fx-reveal .fx-what { font-size: clamp(1.05rem, 2vw, 1.4rem); color: #f1f2f5; animation: fx-in 450ms ease-out 750ms both; }
+.fx-reveal .fx-axes { font-family: var(--mono); font-size: 0.95rem; letter-spacing: 0.12em; color: #c9ced7; animation: fx-in 450ms ease-out 950ms both; }
+.fx-reveal .fx-axes b { color: var(--fx); font-weight: 700; }
+@keyframes fx-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fx-out { to { opacity: 0; } }
+
+/* Reduced motion: every animation is off (rule above), so the burst is not drawn at all. */
+@media (prefers-reduced-motion: reduce) { .fx-layer { display: none; } }

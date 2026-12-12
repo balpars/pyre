@@ -1,5 +1,5 @@
-// PYRE web: live job view (SSE), busy buttons, confirmations, meters, clickable rows,
-// PoC picking. No libraries; CSP allows only this file (no inline script or style).
+// PYRE web: live job view (SSE) with the detonation and verdict reveal effects, busy buttons,
+// confirmations, meters, clickable rows, PoC picking. No libraries; CSP allows only this file (no inline script or style).
 "use strict";
 
 const STAGES = ["target", "collect_poc", "detonate", "exploit_check", "threat_check", "verdict"];
@@ -16,6 +16,62 @@ function summary(e) {
   return [e.binary, ...(e.args || []), e.path, e.dst].filter(Boolean).join(" ");
 }
 
+// The detonation moment: flash, two shock rings, sparks and a short screen shake.
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function detonationFx() {
+  if (calm()) return;
+  const layer = el("div", "fx-layer");
+  layer.setAttribute("aria-hidden", "true");
+  layer.appendChild(el("div", "fx-flash"));
+  layer.appendChild(el("div", "fx-ring"));
+  layer.appendChild(el("div", "fx-ring r2"));
+  for (let i = 0; i < 26; i += 1) {
+    const spark = el("div", "fx-spark");
+    const angle = (i / 26) * Math.PI * 2 + Math.random() * 0.4;
+    const dist = 22 + Math.random() * 26;
+    spark.style.setProperty("--dx", (Math.cos(angle) * dist).toFixed(1) + "vmin");
+    spark.style.setProperty("--dy", (Math.sin(angle) * dist).toFixed(1) + "vmin");
+    spark.style.animationDelay = Math.round(Math.random() * 90) + "ms";
+    layer.appendChild(spark);
+  }
+  layer.appendChild(el("div", "fx-label", "PoC detonated"));
+  document.body.appendChild(layer);
+  shake();
+  setTimeout(() => layer.remove(), 1400);
+}
+
+// Shakes the page content, not <body>: a transformed body would pull the fixed overlays off-center.
+function shake() {
+  if (calm()) return;
+  document.querySelectorAll("body > .topbar, body > main").forEach((node) => {
+    node.classList.remove("fx-shake");
+    void node.offsetWidth; // restart the animation if it is still running
+    node.classList.add("fx-shake");
+    node.addEventListener("animationend", (ev) => {
+      if (ev.animationName === "fx-shake") node.classList.remove("fx-shake");
+    }, { once: true });
+  });
+}
+
+// Full-screen verdict reveal. Returns the overlay; a click dismisses it (or follows `go`).
+function revealVerdict(v, what, go) {
+  const box = el("div", "fx-reveal");
+  box.dataset.v = v.verdict;
+  box.setAttribute("role", "status");
+  box.appendChild(el("div", "fx-eyebrow", "Verdict"));
+  box.appendChild(el("div", "fx-word", v.verdict));
+  if (what) box.appendChild(el("div", "fx-what", what));
+  const axes = el("div", "fx-axes");
+  axes.append("Works ", el("b", "", v.exploit_result.outcome.toUpperCase()), " · Threat ",
+    el("b", "", v.threat_result.outcome.toUpperCase()));
+  box.appendChild(axes);
+  box.addEventListener("click", () => (go ? go() : box.remove()));
+  document.body.appendChild(box);
+  if (v.threat_result.outcome.toUpperCase() !== "SAFE") setTimeout(shake, 650);
+  return box;
+}
+
 function followJob(box) {
   const log = box.querySelector("[data-log]");
   const feed = box.querySelector("[data-feed]");
@@ -26,7 +82,14 @@ function followJob(box) {
   const resultLink = document.querySelector("[data-result-link]");
   const errorBox = box.querySelector("[data-error]");
   const errorText = box.querySelector("[data-error-text]");
+  const verdictText = box.querySelector("template[data-verdict-text]");
   let stageIndex = -1;
+  // Effects only for a run followed live: events replayed right after the page loads are history.
+  const loadedAt = Date.now();
+  const live = () => !finishedAtLoad && Date.now() - loadedAt > 800;
+  let detonated = false;
+  let revealUntil = 0;
+  let revealBox = null;
 
   const tick = finishedAtLoad ? null : setInterval(() => {
     if (elapsed) elapsed.textContent = Math.round((Date.now() - started) / 1000) + " s";
@@ -43,6 +106,10 @@ function followJob(box) {
     const idx = STAGES.indexOf(name);
     if (idx < 0) return;
     stageIndex = Math.max(stageIndex, idx);
+    if (name === "detonate" && !detonated && live()) {
+      detonated = true;
+      detonationFx();
+    }
     box.querySelectorAll("[data-stage]").forEach((node) => {
       const i = STAGES.indexOf(node.dataset.stage);
       node.classList.toggle("done", i < stageIndex || (i === stageIndex && name === "verdict"));
@@ -93,6 +160,14 @@ function followJob(box) {
           vb.classList.remove("hide");
         }
         logLine(`verdict: ${v ? v.verdict : "?"}`, "sys");
+        if (v && live() && !revealBox) {
+          const what = verdictText && verdictText.content.querySelector(`[data-v="${v.verdict}"]`);
+          revealBox = revealVerdict(v, what ? what.textContent : "", () => {
+            if (resultLink && !resultLink.classList.contains("hide")) window.location.href = resultLink.href;
+            else revealBox.remove();
+          });
+          revealUntil = Date.now() + 3400;
+        }
         return true;
       }
       case "run_failed":
@@ -133,7 +208,8 @@ function followJob(box) {
     }
     if (finishedAtLoad) return;
     if (data.status === "done" && data.link) {
-      setTimeout(() => { window.location.href = data.link; }, 1200);
+      // Let the verdict reveal finish before opening the verdict page.
+      setTimeout(() => { window.location.href = data.link; }, Math.max(1200, revealUntil - Date.now()));
     } else if (box.dataset.kind !== "detonate") {
       // Results (lab check grid, target details) are rendered by the server.
       setTimeout(() => window.location.reload(), 600);

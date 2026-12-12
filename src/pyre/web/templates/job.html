@@ -36,6 +36,7 @@
       <div class="stage" data-stage="{{ key }}"><span class="num">{{ loop.index }}</span><span class="label">{{ label }}</span></div>
       {% endfor %}
     </div>
+    <template data-verdict-text>{% for k, t in VERDICT_INFO.items() %}<i data-v="{{ k.value }}">{{ t[0] }}</i>{% endfor %}</template>
     <div class="callout mt {{ 'hide' }}" data-verdict-box>{{ ui.icon("check") }}<div class="grow">Verdict: <span data-verdict></span> <span class="muted" data-verdict-axes></span></div></div>
   </section>
 
