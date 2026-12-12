@@ -4,7 +4,7 @@ and the small formatting helpers and template filters the routes use."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -18,6 +18,7 @@ from ..artifacts import Event, Observation
 from ..errors import InputError
 from ..lab.ctf_run import Machine
 from ..lab.doctor import DoctorReport
+from ..lab.isolation import IsolationReport, host_checks, local_machine_id
 from ..lab.setup_lab import SetupLabResult
 from ..lab.target import TargetHandle
 from ..models import (
@@ -36,6 +37,8 @@ from .labclient import (
     CommandResult,
     VmStatus,
 )
+from .labconn import LabConfig as _LabConfig
+from .labconn import LabConnection, connection
 from .services import TestbedResult
 
 HERE = Path(__file__).parent
@@ -94,6 +97,26 @@ class LabState:
     vm: VmStatus
     doctor: DoctorReport | None
     doctor_job: Job | None
+    conn: LabConnection = field(default_factory=lambda: connection(_LabConfig()))
+
+    @property
+    def isolation(self) -> IsolationReport | None:
+        """The lab's isolation check plus what only the web can see; None before a lab check."""
+        if self.doctor is None or self.doctor.isolation is None:
+            return None
+        return host_checks(
+            self.doctor.isolation, remote=self.conn.remote, local_id=local_machine_id()
+        )
+
+    @property
+    def isolation_problems(self) -> list[str]:
+        """Details of the bad checks first, then the weak ones (for the warning banner)."""
+        iso = self.isolation
+        if iso is None:
+            return []
+        order = {"bad": 0, "warn": 1}
+        bad = [c for c in iso.checks if c.status.value in order]
+        return [c.detail for c in sorted(bad, key=lambda c: order[c.status.value])]
 
     @property
     def level(self) -> str:
@@ -111,12 +134,14 @@ class LabState:
             return "Lima not installed"
         if self.vm.status == "unknown":
             return "Lab status unknown"
+        if self.vm.remote and not self.vm.running:
+            return "Lab host unreachable"
         if not self.vm.running:
             return "Lab VM stopped"
         if self.doctor_job is not None and self.doctor_job.status == "running":
             return "Checking lab…"
         if self.doctor is None:
-            return "Lab VM running · not checked"
+            return "Lab reachable · not checked" if self.vm.remote else "Lab VM running · not checked"
         passed = sum(1 for c in self.doctor.checks if c.status.value != "fail")
         total = len(self.doctor.checks)
         return (

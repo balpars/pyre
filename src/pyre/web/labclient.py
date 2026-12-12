@@ -1,10 +1,11 @@
-"""The only place where the web touches the lab VM.
+"""The only place where the web touches the lab.
 
 Lab jobs (doctor, bring up/tear down target, null PoC detonation, run export)
-run as root in the VM; the web calls them as `pyre ... --json` via Lima's ssh config
-(the CLI here is only internal plumbing, not a user interface). The VM itself
-(status, start) and the code sync run on the host (Mac or Linux) with `limactl` and
-`lab/sync.sh`; which Lima template to use on which host is in `host_support`.
+run as root in the lab; the web calls them as `pyre ... --json` over ssh (the CLI here is only
+internal plumbing, not a user interface). Where the lab is (a Lima VM on this machine or a
+Linux host the user runs) is in `labconn`. For a Lima VM, status and start go through
+`limactl` on the host; for an ssh lab, status is whether ssh gets through. The code sync uses
+`lab/sync.sh` either way; which Lima template to use on which host is in `host_support`.
 
 User input is validated here before it enters a command; every argument in the
 remote command string is quoted with `shlex.quote`. `subprocess` is always called
@@ -29,12 +30,12 @@ from ..context import normalize_cve
 from ..endpoints import normalize_endpoints
 from ..errors import InputError
 from ..user_poc import UserPoc
+from .labconn import LabConnection, LabSettings
 
-LAB_HOST = "lima-pyre-lab"
 LAB_VM = "pyre-lab"
 REPO_ROOT = Path(__file__).resolve().parents[3]  # when installed from the source tree: repo root
-DEFAULT_SSH_CONFIG = Path.home() / ".lima" / "pyre-lab" / "ssh.config"
-REMOTE_PREFIX = "cd ~/pyre && sudo PYTHONDONTWRITEBYTECODE=1 .venv/bin/pyre"
+# sudo -n: fail at once instead of waiting for a password nobody can type (no tty over ssh).
+REMOTE_PREFIX = "cd ~/pyre && sudo -n PYTHONDONTWRITEBYTECODE=1 .venv/bin/pyre"
 VARIANTS = ("vulnerable", "patched", "mitigated")
 _UNREACHABLE = (255, 124, 127)  # ssh could not connect / timed out / could not start
 
@@ -202,7 +203,7 @@ class BytesResult:
 
 
 class LabClient(Protocol):
-    """Runs `pyre <args>` in the lab VM. Tests use a fake version."""
+    """Runs `pyre <args>` in the lab. Tests use a fake version."""
 
     def run(
         self,
@@ -216,28 +217,17 @@ class LabClient(Protocol):
     def run_bytes(self, args: Sequence[str], *, timeout: float) -> BytesResult: ...
 
 
-def build_ssh_command(args: Sequence[str], *, ssh_config: Path, host: str = LAB_HOST) -> list[str]:
+def build_ssh_command(args: Sequence[str], conn: LabConnection) -> list[str]:
     """ssh argument list. The remote side gets a single shell string; every argument is quoted."""
     remote = " ".join([REMOTE_PREFIX, *(shlex.quote(a) for a in args)])
-    return [
-        "ssh",
-        "-F",
-        str(ssh_config),
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ConnectTimeout=8",
-        host,
-        remote,
-    ]
+    return [*conn.ssh(), conn.host, remote]
 
 
 class SshLabClient:
-    """Connects to the Lima VM with Lima's ssh config."""
+    """Connects to whichever lab `settings` points at (Lima's ssh config, or the user's host)."""
 
-    def __init__(self, ssh_config: Path = DEFAULT_SSH_CONFIG, host: str = LAB_HOST) -> None:
-        self.ssh_config = ssh_config
-        self.host = host
+    def __init__(self, settings: LabSettings | None = None) -> None:
+        self.settings = settings or LabSettings.load()
 
     def run(
         self,
@@ -247,11 +237,11 @@ class SshLabClient:
         on_line: OnLine | None = None,
         stdin_text: str | None = None,
     ) -> CommandResult:
-        argv = build_ssh_command(args, ssh_config=self.ssh_config, host=self.host)
+        argv = build_ssh_command(args, self.settings.connection())
         return run_streaming(argv, timeout=timeout, on_line=on_line, stdin_text=stdin_text)
 
     def run_bytes(self, args: Sequence[str], *, timeout: float) -> BytesResult:
-        argv = build_ssh_command(args, ssh_config=self.ssh_config, host=self.host)
+        argv = build_ssh_command(args, self.settings.connection())
         try:
             proc = subprocess.run(
                 argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, check=False
@@ -436,10 +426,11 @@ def host_support(system: str | None = None, machine: str | None = None) -> HostS
 @dataclass(frozen=True)
 class VmStatus:
     """Lima VM status: "Running", "Stopped", "missing" (no VM), "no-lima" (no limactl)
-    or "unknown"."""
+    or "unknown". For a lab over ssh (`remote`): "Running" (ssh gets through) or "unreachable"."""
 
     status: str
     detail: str = ""
+    remote: bool = False
 
     @property
     def running(self) -> bool:
@@ -452,6 +443,8 @@ class VmStatus:
     @property
     def text(self) -> str:
         """Short name shown in the badge."""
+        if self.remote:
+            return "reachable" if self.running else "unreachable"
         return {"missing": "not set up", "no-lima": "Lima not installed"}.get(
             self.status, self.status
         )
@@ -461,7 +454,9 @@ Runner = Callable[..., CommandResult]
 
 
 class LabVm:
-    """Lab VM status and start on the host via `limactl`; code sync via `lab/sync.sh`."""
+    """Whether the lab is up. A Lima VM: status and start via `limactl` on this machine. A lab
+    over ssh: whether ssh gets through (the user starts that machine). Code sync via
+    `lab/sync.sh` for both."""
 
     def __init__(
         self,
@@ -471,21 +466,38 @@ class LabVm:
         repo_root: Path = REPO_ROOT,
         cache_s: float = 5.0,
         host: HostSupport | None = None,
+        settings: LabSettings | None = None,
     ) -> None:
         self.name = name
         self.runner = runner
         self.repo_root = repo_root
         self.cache_s = cache_s
         self.host = host or host_support()
+        self.settings = settings or LabSettings.load()
         self._cached: tuple[float, VmStatus] | None = None
         self._lock = threading.Lock()
 
+    @property
+    def conn(self) -> LabConnection:
+        return self.settings.connection()
+
     def status(self) -> VmStatus:
         with self._lock:
-            if self._cached and time.monotonic() - self._cached[0] < self.cache_s:
-                return self._cached[1]
-        res = self.runner(["limactl", "list", "--json", self.name], timeout=15)
-        st = _parse_vm_status(res, self.name)
+            if self._cached:
+                age = time.monotonic() - self._cached[0]
+                # An unreachable ssh host costs a connect timeout per check: ask less often.
+                ttl = self.cache_s * (3 if self._cached[1].status == "unreachable" else 1)
+                if age < ttl:
+                    return self._cached[1]
+        conn = self.conn
+        if conn.remote:
+            res = self.runner([*conn.ssh(), conn.host, "true"], timeout=15)
+            st = VmStatus("Running", remote=True) if res.ok else VmStatus(
+                "unreachable", _last_line(res.error_text()), remote=True
+            )
+        else:
+            res = self.runner(["limactl", "list", "--json", self.name], timeout=15)
+            st = _parse_vm_status(res, self.name)
         with self._lock:
             self._cached = (time.monotonic(), st)
         return st
@@ -496,6 +508,8 @@ class LabVm:
 
     def start(self, on_line: OnLine | None = None) -> CommandResult:
         self.forget()
+        if self.conn.remote:
+            return CommandResult(2, "", "This lab is a machine you run yourself: start it there.")
         try:
             return self.runner(
                 ["limactl", "start", "--tty=false", self.name], timeout=600, on_line=on_line
@@ -522,7 +536,13 @@ class LabVm:
             return CommandResult(
                 2, "", "lab/sync.sh not found (not running from a source checkout)"
             )
-        return self.runner(["bash", str(self.sync_script)], timeout=900, on_line=on_line)
+        argv = ["bash", str(self.sync_script), *self.conn.sync_args()]
+        return self.runner(argv, timeout=900, on_line=on_line)
+
+
+def _last_line(text: str) -> str:
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return lines[-1][:200] if lines else ""
 
 
 def _parse_vm_status(res: CommandResult, name: str) -> VmStatus:

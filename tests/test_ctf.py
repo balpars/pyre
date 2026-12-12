@@ -18,6 +18,7 @@ from pyre import ctf
 from pyre.lab import ctf_run
 from pyre.lab.shell import CommandResult
 from pyre.runstore import RunStore
+from pyre.web.labconn import LabConfig, connection
 from pyre.web.tunnels import Tunnels, ssh_forward_command
 
 
@@ -256,10 +257,11 @@ class FakeProc:
 
 
 def test_tunnel_is_its_own_ssh_connection_on_loopback() -> None:
-    argv = ssh_forward_command(18080, ssh_config=Path("/cfg"))
+    argv = ssh_forward_command(18080, connection(LabConfig()))
     assert "-L" in argv and argv[argv.index("-L") + 1] == "127.0.0.1:18080:127.0.0.1:18080"
     assert "ControlMaster=no" in argv and "ControlPath=none" in argv  # not Lima's shared master
     assert "ExitOnForwardFailure=yes" in argv
+    assert "ForwardAgent=no" in argv and argv[-1] == "lima-pyre-lab"
 
 
 def test_tunnels_track_their_process() -> None:

@@ -100,7 +100,8 @@ def _ensure_redis(shell: Shell) -> None:
     shell.run(["docker", "volume", "create", NASL_REDIS], timeout=30)
     shell.run(
         [
-            "docker", "run", "-d", "--name", NASL_REDIS, "--network", "none", "--user", "root",
+            "docker", "run", "-d", "--name", NASL_REDIS, "--label", "pyre.tool=nasl-redis",
+            "--network", "none", "--user", "root",
             "-v", f"{NASL_REDIS}:/run/redis", "--entrypoint", "redis-server", REDIS_IMAGE,
             "--port", "0", "--unixsocket", "/run/redis/redis.sock", "--unixsocketperm", "777",
             "--save", "", "--appendonly", "no",

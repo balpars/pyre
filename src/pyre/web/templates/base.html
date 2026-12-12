@@ -39,6 +39,13 @@
   </div>
   {% endif %}
   <main class="container">
+    {% set iso_problems = lab_state.isolation_problems %}
+    {% if iso_problems and nav != "/lab" %}
+    {% set iso_bad = lab_state.isolation.level == "bad" %}
+    <div class="callout {{ 'bad' if iso_bad else 'warn' }} iso-banner" role="{{ 'alert' if iso_bad else 'status' }}">{{ ui.icon("alert") }}<div class="grow">
+      <b>{{ "This lab is not isolated." if iso_bad else "The lab's isolation has weak spots." }}</b> {{ iso_problems[0] }}{% if iso_problems|length > 1 %} ({{ iso_problems|length - 1 }} more){% endif %}
+      <a class="link" href="/lab#isolation">See what to change</a></div></div>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
   <footer class="footer">PYRE · Works × Threat · runs locally on 127.0.0.1 · PoC code is never run outside the lab and shown only as the escaped lines a finding cites</footer>

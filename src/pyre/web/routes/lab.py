@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shlex
+from typing import Literal
+
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
@@ -10,6 +13,19 @@ from ..jobs import JobIO
 from ..labclient import (
     CommandResult,
 )
+from ..labconn import LabConfig
+
+BOOTSTRAP = "cd ~/pyre && sudo bash lab/bootstrap.sh"
+
+
+def bootstrap_command(cfg: LabConfig) -> str:
+    """What the user runs once to install the lab software on their own host."""
+    argv = ["ssh"]
+    if cfg.port:
+        argv += ["-p", str(cfg.port)]
+    if cfg.identity:
+        argv += ["-i", cfg.identity]
+    return shlex.join([*argv, cfg.host or "user@lab-host", BOOTSTRAP])
 
 
 def register(app: FastAPI, w: WebCtx) -> None:
@@ -37,8 +53,26 @@ def register(app: FastAPI, w: WebCtx) -> None:
                 "host": labvm.host,
                 "template_found": labvm.template_found,
                 "recent": recent,
+                "lab_cfg": w.settings.config(),
+                "bootstrap_cmd": bootstrap_command(w.settings.config()),
             },
         )
+
+    @app.post("/lab/connection")
+    def lab_connection(
+        request: Request,
+        csrf: str = Form(""),
+        kind: Literal["lima", "ssh"] = Form("lima"),
+        host: str = Form(""),
+        port: str = Form(""),
+        identity: str = Form(""),
+    ) -> RedirectResponse:
+        """Where the lab runs. Saved to the lab config; checks of the old lab stop counting."""
+        check_csrf(request, csrf)
+        port_n = int(port) if port.strip().isdigit() else None
+        w.settings.update(LabConfig(kind=kind, host=host, port=port_n, identity=identity or None))
+        labvm.forget()
+        return RedirectResponse("/lab#connection", status_code=303)
 
     @app.post("/lab/doctor")
     def lab_doctor(request: Request, csrf: str = Form("")) -> RedirectResponse:

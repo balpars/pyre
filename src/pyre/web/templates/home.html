@@ -26,12 +26,14 @@
   <div class="card">
     <div class="card-head"><h2>{{ ui.icon("server") }}Lab</h2><a class="pill pill-{{ lab_state.level }}" href="/lab"><span class="dot"></span>{{ lab_state.vm.text }}</a></div>
     <p class="prose">{{ lab_state.label }}.
-      {% if lab_state.level == "off" %}Start the lab VM before detonating.
+      {% if lab_state.level == "off" %}{{ "The lab host must be reachable before detonating." if lab_state.vm.remote else "Start the lab VM before detonating." }}
       {% elif lab_state.level == "unknown" %}Run a lab check to confirm the sensors work.
       {% elif lab_state.level == "bad" %}Some checks fail. Open the Lab page.
       {% else %}Sensors, gateway and sinkhole passed the last check.{% endif %}</p>
     <div class="card-foot">
-      {% if not lab_state.vm.running %}
+      {% if not lab_state.vm.running and lab_state.vm.remote %}
+        <a class="btn btn-sm" href="/lab">{{ ui.icon("server", "sm") }}Lab settings</a>
+      {% elif not lab_state.vm.running %}
         <form method="post" action="/lab/vm/start" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit">{{ ui.icon("power", "sm") }}Start VM</button></form>
       {% else %}
         <form method="post" action="/lab/doctor" data-busy="Checking…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit">{{ ui.icon("shield", "sm") }}Run lab check</button></form>

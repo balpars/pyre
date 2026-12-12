@@ -1,8 +1,8 @@
-"""PYRE web interface (127.0.0.1 only) — the tool's only user interface.
+"""PYRE web interface (127.0.0.1 only), the tool's only user interface.
 
 Flow: enter CVE → context and target plan → pick PoC candidates → detonation in the lab
 (watched live) → verdict and evidence. Work on the host (Mac or Linux) calls the core
-directly (`services.py`); lab jobs go to the VM over ssh (`labclient.py`). Long jobs
+directly (`services.py`); lab jobs go to the lab over ssh (`labclient.py`, `labconn.py`). Long jobs
 run in the background in `jobs.py`; their output streams over SSE.
 
 Steps awaiting user approval (verifier requests, downloading the PoC into quarantine,
@@ -38,6 +38,7 @@ from .labclient import (
     LabVm,
     SshLabClient,
 )
+from .labconn import LabSettings
 from .routes import register_all
 from .services import Local
 from .tunnels import Tunnels
@@ -62,13 +63,18 @@ def create_app(
     vm: LabVm | None = None,
     allowed_hosts: tuple[str, ...] = DEFAULT_HOSTS,
     tunnels: Tunnels | None = None,
+    settings: LabSettings | None = None,
 ) -> FastAPI:
     app = FastAPI(title="PYRE", docs_url=None, redoc_url=None, openapi_url=None)
-    lab = Lab(lab_client or SshLabClient())
-    labvm = vm or LabVm()
+    # One lab choice shared by everything that talks to the lab.
+    settings = settings or (vm.settings if vm is not None else LabSettings.load())
+    lab = Lab(lab_client or SshLabClient(settings))
+    labvm = vm or LabVm(settings=settings)
+    labvm.settings = settings
     local = Local(runs_dir)
     jobs = JobRegistry()
-    ssh_tunnels = tunnels or Tunnels()
+    ssh_tunnels = tunnels or Tunnels(settings=settings)
+    ssh_tunnels.settings = settings
     atexit.register(ssh_tunnels.stop_all)  # forwards to CTF machines end with the web app
     env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True)
     env.filters["ago"] = fmt_ago
@@ -79,7 +85,7 @@ def create_app(
     env.filters["pct"] = lambda v: f"{round(float(v) * 100)}"
     env.globals["SUB_DECISION_INFO"] = SUB_DECISION_INFO  # also used inside imported macros
     templates = Jinja2Templates(env=env)
-    w = WebCtx(lab, labvm, local, jobs, ssh_tunnels, templates)
+    w = WebCtx(lab, labvm, local, jobs, ssh_tunnels, templates, settings)
 
     app.state.lab = lab
     app.state.vm = labvm

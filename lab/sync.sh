@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Copies the working tree to the lab VM (temporary non-git path; after the first commit
 # it switches to the bare-repo + ssh push path). Host -> guest, one way.
-# Usage: lab/sync.sh [ssh-host]
-#   Lima (Mac and Linux): ~/.lima/pyre-lab/ssh.config is used automatically if present (host: lima-pyre-lab).
-#   Other:                the host from ~/.ssh/config (default: pyre-lab).
+# Usage: lab/sync.sh [ssh-destination [ssh options...]]
+#   Lima (Mac and Linux): with no arguments, ~/.lima/pyre-lab/ssh.config is used if present (host: lima-pyre-lab).
+#   Your own lab host:    lab/sync.sh user@host [-p 2222] [-i ~/.ssh/key] (or a Host alias from ~/.ssh/config).
 # Works with GNU tar (Linux) and bsdtar (Mac); COPYFILE_DISABLE only matters on Mac.
 set -euo pipefail
 
@@ -14,6 +14,9 @@ if [[ $# -eq 0 && -f "$LIMA_SSH_CONFIG" ]]; then
   HOST=lima-pyre-lab
 else
   HOST="${1:-pyre-lab}"
+  if [[ $# -gt 0 ]]; then shift; fi
+  if [[ "$HOST" == -* ]]; then echo "sync.sh: the first argument is the ssh destination" >&2; exit 2; fi
+  SSH=(ssh -o ForwardAgent=no -o ForwardX11=no "$@")
 fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"

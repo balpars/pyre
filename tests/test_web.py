@@ -26,6 +26,7 @@ from pyre.ctf import Challenge
 from pyre.errors import PyreError
 from pyre.events import RunStarted, StageChanged, TelemetryObserved
 from pyre.lab.doctor import CheckResult, CheckStatus, DoctorReport
+from pyre.lab.isolation import IsoCheck, IsolationReport, IsoStatus
 from pyre.lab.target import PlantedCanary, TargetHandle
 from pyre.runstore import RunStore
 from pyre.web import labclient
@@ -38,6 +39,7 @@ from pyre.web.labclient import (
     OnLine,
     host_support,
 )
+from pyre.web.labconn import LabConfig, LabSettings, check_destination, connection
 from pyre.web.services import Local
 from pyre.web.tunnels import Tunnels
 
@@ -728,6 +730,141 @@ def test_vm_status_without_limactl() -> None:
     assert st.needs_setup and st.text == "Lima not installed"
 
 
+# --------------------------------------------------------------------------- lab connection and isolation
+
+
+class FakeSsh:
+    """Stands in for `ssh <lab> true` (reachability) and `lab/sync.sh` on a lab over ssh."""
+
+    def __init__(self, up: bool = True) -> None:
+        self.up = up
+        self.calls: list[list[str]] = []
+
+    def __call__(
+        self, argv: Sequence[str], *, timeout: float, on_line: OnLine | None = None
+    ) -> CommandResult:
+        argv = list(argv)
+        self.calls.append(argv)
+        if argv[:1] == ["ssh"]:
+            if self.up:
+                return CommandResult(0, "", "")
+            return CommandResult(255, "", "ssh: connect to host lab.test port 22: No route to host")
+        if argv[:1] == ["bash"]:
+            return CommandResult(0, "synced\n", "")
+        return CommandResult(2, "", "unknown")
+
+
+def _remote_client(
+    fake: FakeLab, runs_dir: Path, tmp_path: Path, ssh: FakeSsh
+) -> TestClient:
+    settings = LabSettings(
+        LabConfig(kind="ssh", host="pyre@lab.test", port=2222), path=tmp_path / "lab.yaml"
+    )
+    vm = LabVm(runner=ssh, repo_root=tmp_path, cache_s=0, settings=settings)
+    return TestClient(create_app(fake, runs_dir=runs_dir, vm=vm), base_url=BASE)
+
+
+def test_destination_and_connection() -> None:
+    for bad in ("-oProxyCommand=touch /x", "a b", "user@", "host;id", "$(id)", ""):
+        with pytest.raises(labclient.InputError):
+            check_destination(bad)
+    assert check_destination(" pyre@192.168.56.10 ") == "pyre@192.168.56.10"
+    assert check_destination("fe80::1") == "fe80::1"
+    conn = connection(LabConfig(kind="ssh", host="lab-alias", port=2222))
+    argv = labclient.build_ssh_command(["doctor", "--json"], conn)
+    assert argv[argv.index("-p") + 1] == "2222" and "StrictHostKeyChecking=accept-new" in argv
+    assert argv[-2] == "lab-alias" and argv[-1].endswith("pyre doctor --json")
+    assert "sudo -n" in argv[-1]  # never waits for a password
+    assert conn.sync_args()[0] == "lab-alias" and "ForwardAgent=no" in conn.sync_args()
+    assert connection(LabConfig()).sync_args() == []  # sync.sh finds Lima's config itself
+
+
+def test_remote_lab_status_and_setup(fake: FakeLab, runs_dir: Path, tmp_path: Path) -> None:
+    ssh = FakeSsh(up=False)
+    with _remote_client(fake, runs_dir, tmp_path, ssh) as c:
+        text = c.get("/lab").text
+        assert "Lab host unreachable" in text and "No route to host" in text
+        assert "Set up your lab host" in text
+        assert "ssh -p 2222 pyre@lab.test" in text and "lab/bootstrap.sh" in text
+        assert 'action="/lab/vm/start"' not in text  # PYRE does not start your machine
+        assert "limactl" not in text
+        assert ssh.calls[0][:1] == ["ssh"] and ssh.calls[0][-2:] == ["pyre@lab.test", "true"]
+        ssh.up = True
+        text = c.get("/lab").text
+        assert "Lab reachable · not checked" in text and "Set up your lab host" not in text
+        job = _wait(c, _post(c, "/lab/sync"))
+        assert job.status == "failed"  # no lab/sync.sh in this tmp repo root
+        (tmp_path / "lab").mkdir()
+        (tmp_path / "lab" / "sync.sh").write_text("#!/bin/sh\n")
+        job = _wait(c, _post(c, "/lab/sync"))
+        sync = ssh.calls[-1]
+        assert sync[:2] == ["bash", str(tmp_path / "lab" / "sync.sh")]
+        assert sync[2] == "pyre@lab.test" and "2222" in sync
+
+
+def test_lab_connection_form_saves_and_forgets_old_checks(
+    client: TestClient, fake: FakeLab, tmp_path: Path
+) -> None:
+    _wait(client, _post(client, "/lab/doctor"))
+    assert "Lab check failing" in client.get("/lab").text
+    loc = _post(client, "/lab/connection", {"kind": "ssh", "host": "pyre@lab.test", "port": "2222"})
+    assert loc == "/lab#connection"
+    saved = (tmp_path / "lab.yaml").read_text()
+    assert "kind: ssh" in saved and "host: pyre@lab.test" in saved and "port: 2222" in saved
+    text = client.get("/lab").text
+    assert "ssh pyre@lab.test" in text and "Lab check failing" not in text  # the old lab's check
+    res = client.post(
+        "/lab/connection",
+        data={"csrf": _csrf(client), "kind": "ssh", "host": "-oProxyCommand=id"},
+        follow_redirects=False,
+    )
+    assert res.status_code == 400 and "not an ssh destination" in res.text
+    _post(client, "/lab/connection", {"kind": "lima"})
+    assert "kind: lima" in (tmp_path / "lab.yaml").read_text()
+    assert "Lima VM pyre-lab on this machine" in client.get("/lab").text
+
+
+def test_isolation_warning_on_every_page(
+    client: TestClient, fake: FakeLab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = IsolationReport(
+        checks=[
+            IsoCheck(name="virtualization", status=IsoStatus.OK, detail="Virtual machine (kvm)"),
+            IsoCheck(
+                name="host_shares",
+                status=IsoStatus.BAD,
+                detail="Folders from another machine are mounted writable: /Users/alice (virtiofs).",
+                fix="Remove the shared folders.",
+            ),
+            IsoCheck(name="secrets", status=IsoStatus.WARN, detail="Real credentials are stored on the lab."),
+        ]
+    )
+    monkeypatch.setitem(globals(), "DOCTOR", DOCTOR.model_copy(update={"isolation": report}))
+    assert "iso-banner" not in client.get("/").text  # no lab check yet, nothing to warn about
+    _wait(client, _post(client, "/lab/doctor"))
+    home = client.get("/").text
+    assert "This lab is not isolated." in home and "/Users/alice (virtiofs)" in home
+    assert "(1 more)" in home and 'href="/lab#isolation"' in home
+    assert "This lab is not isolated." in client.get("/runs").text
+    lab = client.get("/lab").text
+    assert "iso-banner" not in lab  # the Lab page shows the full list instead
+    assert "not isolated" in lab and "Remove the shared folders." in lab
+    assert "lab_kind" in lab  # what the web adds: a Lima VM from PYRE's template
+
+
+def test_isolation_weak_spots_only_warn(
+    client: TestClient, fake: FakeLab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = IsolationReport(
+        checks=[IsoCheck(name="virtualization", status=IsoStatus.WARN, detail="The lab runs on bare metal.")]
+    )
+    monkeypatch.setitem(globals(), "DOCTOR", DOCTOR.model_copy(update={"isolation": report}))
+    _wait(client, _post(client, "/lab/doctor"))
+    home = client.get("/").text
+    assert "The lab&#39;s isolation has weak spots." in home and "bare metal" in home
+    assert "not isolated" not in home
+
+
 # --------------------------------------------------------------------------- host support
 
 
@@ -896,9 +1033,11 @@ def test_unknown_job_is_404(client: TestClient) -> None:
 
 def test_ssh_command_quotes_every_argument() -> None:
     args = ["target", "up", "CVE-2021-41773", "--variant", "a b'c; id", "$(touch /x)"]
-    argv = labclient.build_ssh_command(args, ssh_config=Path("/cfg/ssh.config"))
-    assert argv[:3] == ["ssh", "-F", "/cfg/ssh.config"]
+    conn = connection(LabConfig(), Path("/cfg/ssh.config"))
+    argv = labclient.build_ssh_command(args, conn)
+    assert argv[0] == "ssh" and argv[argv.index("-F") + 1] == "/cfg/ssh.config"
     assert "BatchMode=yes" in argv and "ConnectTimeout=8" in argv
+    assert "ForwardAgent=no" in argv and "ForwardX11=no" in argv
     assert argv[-2] == "lima-pyre-lab"
     remote = argv[-1]
     assert remote.startswith(labclient.REMOTE_PREFIX + " ")
@@ -921,7 +1060,7 @@ def test_ssh_client_uses_argv_list(monkeypatch: pytest.MonkeyPatch) -> None:
         return CommandResult(0, "[]", "")
 
     monkeypatch.setattr(labclient, "run_streaming", fake_run)
-    lab = labclient.Lab(labclient.SshLabClient(Path("/cfg")))
+    lab = labclient.Lab(labclient.SshLabClient())
     lab.target_down("t20261116-cve-2021-41773-vul-abc123")
     assert seen[0][-1].endswith("target down t20261116-cve-2021-41773-vul-abc123")
     lab.detonate_null("cve-2021-41773")

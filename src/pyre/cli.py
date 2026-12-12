@@ -835,7 +835,7 @@ _CHECK_STYLE = {"ok": "green", "warn": "yellow", "fail": "bold red", "skip": "di
 def doctor(
     as_json: Annotated[bool, typer.Option("--json", help="Write the report as JSON")] = False,
 ) -> None:
-    """Check that the lab VM is ready for real detonation (in the lab VM, as root).
+    """Check that the lab is ready for real detonation and how well it is isolated (in the lab, as root).
 
     Exit code: 0 ready, 1 at least one check failed, 2 this machine is not the lab.
     """
@@ -863,6 +863,21 @@ def doctor(
         console.print(table)
         verdict = "[bold green]lab ready[/]" if report.ok else "[bold red]lab not ready[/]"
         console.print(verdict)
+        if report.isolation is not None:
+            iso = Table(show_header=True, header_style="bold", title="isolation")
+            iso.add_column("check")
+            iso.add_column("status")
+            iso.add_column("detail", overflow="fold")
+            styles = {"ok": "green", "info": "dim", "warn": "yellow", "bad": "bold red"}
+            for ic in report.isolation.checks:
+                text = escape(ic.detail) + (f" [dim]Fix: {escape(ic.fix)}[/]" if ic.fix else "")
+                iso.add_row(ic.name, f"[{styles[ic.status.value]}]{ic.status.value}[/]", text)
+            console.print(iso)
+            level = report.isolation.level
+            console.print(
+                {"ok": "[bold green]isolation ok[/]", "warn": "[yellow]isolation weak[/]",
+                 "bad": "[bold red]lab not isolated[/]"}[level]
+            )
     raise typer.Exit(0 if report.ok else (1 if report.lab else 2))
 
 

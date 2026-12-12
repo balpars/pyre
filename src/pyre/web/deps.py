@@ -15,6 +15,7 @@ from ..lab.doctor import DoctorReport
 from ..models import Verdict
 from .jobs import Job, JobRegistry
 from .labclient import Lab, LabVm
+from .labconn import LabSettings
 from .services import Local
 from .tunnels import Tunnels
 from .views import (
@@ -37,13 +38,18 @@ class WebCtx:
     jobs: JobRegistry
     tunnels: Tunnels
     templates: Jinja2Templates
+    settings: LabSettings
 
     def lab_state(self) -> LabState:
         job = self.jobs.latest("doctor")
+        if job is not None and job.started < self.settings.changed_at:
+            job = None  # a check of the lab used before the last change
         report = None
         if job is not None and job.result is not None:
             report = parse_model(DoctorReport, job.result)
-        return LabState(vm=self.labvm.status(), doctor=report, doctor_job=job)
+        return LabState(
+            vm=self.labvm.status(), doctor=report, doctor_job=job, conn=self.settings.connection()
+        )
 
     def page(
         self, request: Request, name: str, ctx: dict[str, Any] | None = None, status_code: int = 200
@@ -73,9 +79,9 @@ class WebCtx:
     def require_vm(self) -> None:
         st = self.labvm.status()
         if not st.running:
+            what = "lab host is not reachable" if st.remote else f"lab VM is not running ({st.status})"
             raise HTTPException(
-                status_code=409,
-                detail=f"The lab VM is not running ({st.status}). Start it from the Lab page.",
+                status_code=409, detail=f"The {what}. Check it on the Lab page."
             )
 
     def lab_targets(self) -> tuple[list[TargetRow], str | None]:

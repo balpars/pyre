@@ -171,8 +171,8 @@ Once PYRE can build a target and prove it vulnerable, other questions get cheap 
 
 ## What it covers today
 
-PYRE handles web CVEs that run in containers. The lab is either a Linux x86_64 host or a Lima VM on an Apple Silicon
-Mac. The web UI runs on your machine and talks to the lab.
+PYRE handles web CVEs that run in containers. The lab is a Lima VM (on an Apple Silicon Mac or x86_64 Linux) or an
+Ubuntu x86_64 host you run yourself. The web UI runs on your machine and talks to the lab over ssh.
 
 All four verdicts have been reproduced live with PYRE's own labeled samples (in `corpus/`) on these CVEs:
 
@@ -198,16 +198,48 @@ test run too. `sudo pyre lab-check` re-runs everything proven so far on your own
   limits and runs only inside the researcher box.
 - PoC search only reads metadata (repo name, stars, Exploit-DB index). Downloading PoCs automatically is off by
   default (`PYRE_ALLOW_POC_FETCH`), and when it is on, downloads go only into a quarantine in the lab.
-- Docker is the current isolation layer. A microVM layer (Firecracker or gVisor) is planned.
+- The lab checks its own isolation (shared folders, an open Docker API, cloud credentials, keys left on the lab) and
+  the web UI warns on every page when something is off. See [Isolation check](#isolation-check).
+- Docker inside a dedicated VM is the current isolation layer. A microVM layer (Firecracker or gVisor) is planned.
 
 ## Setup
 
 PYRE has two parts. The web UI runs on your machine as a normal user. The lab, where PoCs actually run, is a
-separate Linux VM that PYRE drives over ssh, so a hostile PoC never touches your own Docker, files or keys. Tetragon
-also needs a real Linux kernel with BTF, which is one more reason the lab is a VM even on a Linux machine.
+separate Linux machine that PYRE drives over ssh, so a hostile PoC never touches your own Docker, files or keys.
+Tetragon also needs a real Linux kernel with BTF.
 
-Supported hosts: an Apple Silicon Mac, or an x86_64 Linux machine with KVM. Both use [Lima](https://lima-vm.io) for
-the VM.
+### Pick a lab
+
+Where the lab runs is your choice. What matters is the balance between how well it is isolated and how much work it
+is to set up:
+
+| Lab | Effort | Isolation | Good for |
+| --- | --- | --- | --- |
+| **Lima VM on your machine** (PYRE's template, recommended) | Lowest: four commands | Good: a VM with no shared folders and no forwarded ports, deleted and recreated in minutes | Trying PYRE out, Apple Silicon Macs, Linux laptops and desktops |
+| **A VM you already run** (VirtualBox, Proxmox, VMware, KVM, a cloud instance) | Medium | Good, as long as it has no shared folders, shared clipboard or cloud role, and you keep a snapshot | Linux users with a hypervisor, a lab shared by a team |
+| **A spare Linux box** | Medium | Fair: after an escape there is no snapshot to roll back to | Dedicated hardware you can wipe |
+| Your everyday machine or its Docker | | Not supported: PoCs would run next to your files and keys | Never. The isolation check flags it |
+
+The Lima VM works on an Apple Silicon Mac or an x86_64 Linux machine with KVM. Your own host should be Ubuntu 24.04
+on x86_64.
+
+### Isolation check
+
+Every lab check also asks: if a PoC broke out of its container, what would it land on? PYRE looks for what ties the
+lab to things that matter and says how to fix each one:
+
+- the lab is a container or WSL instead of a VM (a broken-out PoC reaches the machine underneath), or bare metal
+- folders from another machine mounted into the lab (Lima mounts, VirtualBox shared folders, NFS, SMB)
+- Docker's API open on the network
+- containers that aren't PYRE's, meaning the lab shares Docker with other work
+- a cloud metadata service, and whether it hands out instance credentials
+- real ssh keys and cloud tokens stored on the lab, and a forwarded ssh agent
+- the lab being the same machine the web UI runs on
+
+If something is off, every page of the web UI shows a warning, and the Lab page lists what to change. PYRE warns and
+doesn't block, so the call stays yours. Its own ssh connections never forward your agent or X11.
+
+### Install with a Lima VM
 
 1. Get PYRE and start the web UI (needs [uv](https://docs.astral.sh/uv/)):
 
@@ -230,13 +262,27 @@ the VM.
    limactl shell pyre-lab -- bash -lc 'cd ~/pyre && sudo bash lab/bootstrap.sh'
    ```
 
-4. Open the Lab page and click **Run lab check**. Once all 20 checks pass, the lab is ready.
+4. Open the Lab page and click **Run lab check**. Once the checks pass, the lab is ready, and the isolation card
+   shows how well it is isolated.
+
+### Use your own lab host
+
+1. Prepare a machine only for the lab: Ubuntu 24.04 on x86_64, ideally a VM you can snapshot. Log in with an ssh key,
+   as a user with passwordless sudo.
+2. Start the web UI as in step 1 above. On the Lab page, under **Where the lab runs**, choose **A Linux host I run**
+   and enter its ssh destination (`user@host` or a Host alias from your ssh config), and the port and key if needed.
+3. Click **Sync code to lab**, then install the lab software on it once:
+
+   ```bash
+   ssh user@lab-host 'cd ~/pyre && sudo bash lab/bootstrap.sh'
+   ```
+
+4. Click **Run lab check**.
+
+The choice is saved in `~/.config/pyre/lab.yaml`. The same host can also be driven from the CLI on the host itself
+(`sudo .venv/bin/pyre doctor`, `lab-check`, `run`).
 
 No lab yet? `pyre run <cve> --mock` replays recorded runs, so you can see every verdict without one (see Usage).
-
-A spare x86_64 Linux box can also be the lab without a VM: `sudo bash lab/bootstrap.sh "$PWD"` sets it up, and you
-drive it from the CLI there (`sudo .venv/bin/pyre doctor`, `lab-check`, `run`). The web UI only talks to the Lima VM
-for now.
 
 ## Usage
 

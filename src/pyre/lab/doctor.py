@@ -1,6 +1,8 @@
-"""`pyre doctor` — proves end to end that the lab VM is ready for real detonation.
+"""`pyre doctor`: proves end to end that the lab is ready for real detonation.
 
-Each check returns a `CheckResult`; with `--json` the report is ready for the web. Checks create
+Each check returns a `CheckResult`; with `--json` the report is ready for the web. The report
+also carries the isolation check (`isolation.py`): whether the lab is a safe place for hostile
+PoCs. It warns and never changes `ok`, which is about the sensors. Checks create
 their own resources with the `pyre.doctor=1` label and clean them up at the start and end. If a
 check raises an exception it is reported as FAIL and the following checks still run.
 """
@@ -20,6 +22,7 @@ from pathlib import Path
 from pydantic import BaseModel, computed_field
 
 from . import tetragon
+from .isolation import IsolationReport, run_isolation
 from .network import LabError, LabNetwork, cleanup_labeled
 from .shell import Shell
 
@@ -51,6 +54,7 @@ class CheckResult(BaseModel):
 class DoctorReport(BaseModel):
     lab: bool
     checks: list[CheckResult]
+    isolation: IsolationReport | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -505,6 +509,7 @@ def run_doctor(
     lab_marker: Path = LAB_MARKER,
     sleep: Callable[[float], None] = time.sleep,
     token: Callable[[], str] = lambda: secrets.token_hex(4),
+    isolation: Callable[[Shell], IsolationReport] | None = run_isolation,
 ) -> DoctorReport:
     if shell.read_text(lab_marker) is None:
         why = f"not a lab ({lab_marker} missing)"
@@ -527,6 +532,7 @@ def run_doctor(
         ]
         return DoctorReport(lab=True, checks=checks)
     checks.append(CheckResult(name="root", status=CheckStatus.OK, detail="euid 0"))
+    iso = isolation(shell) if isolation is not None else None
 
     workdir = Path(tempfile.mkdtemp(prefix="pyre-doctor-"))
     ctx = _Ctx(shell=shell, sleep=sleep, token=token, workdir=workdir)
@@ -552,7 +558,7 @@ def run_doctor(
     finally:
         cleanup_labeled(shell, f"{DOCTOR_LABEL}=1")
         shutil.rmtree(workdir, ignore_errors=True)
-    return DoctorReport(lab=True, checks=checks)
+    return DoctorReport(lab=True, checks=checks, isolation=iso)
 
 
 def _timed(name: str, fn: Callable[[], Outcome]) -> CheckResult:

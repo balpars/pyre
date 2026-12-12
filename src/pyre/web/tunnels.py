@@ -1,8 +1,8 @@
-"""Reach CTF machines in the lab VM from this machine's browser: one ssh port forward per machine.
+"""Reach CTF machines in the lab from this machine's browser: one ssh port forward per machine.
 
-A challenge machine publishes its port on the lab VM's 127.0.0.1 only (the VM forwards no ports to
-the host on purpose). The web opens `ssh -N -L 127.0.0.1:<port>:127.0.0.1:<port>` with Lima's ssh
-config, so the machine shows up on this host's 127.0.0.1:<port>, and on nothing else.
+A challenge machine publishes its port on the lab's 127.0.0.1 only (the lab forwards no ports to
+this machine on purpose). The web opens `ssh -N -L 127.0.0.1:<port>:127.0.0.1:<port>` over the
+lab connection, so the machine shows up on this host's 127.0.0.1:<port>, and on nothing else.
 """
 
 from __future__ import annotations
@@ -10,10 +10,9 @@ from __future__ import annotations
 import subprocess
 import threading
 from collections.abc import Callable
-from pathlib import Path
 from typing import Protocol
 
-from .labclient import DEFAULT_SSH_CONFIG, LAB_HOST
+from .labconn import LabConnection, LabSettings
 
 
 class Proc(Protocol):
@@ -22,27 +21,24 @@ class Proc(Protocol):
     def wait(self, timeout: float | None = None) -> int: ...
 
 
-def ssh_forward_command(port: int, *, ssh_config: Path, host: str = LAB_HOST) -> list[str]:
+def ssh_forward_command(port: int, conn: LabConnection) -> list[str]:
     return [
-        "ssh",
-        "-F",
-        str(ssh_config),
-        "-N",
-        # Its own connection, not Lima's shared master: through the master the forward would
-        # outlive this process, and stopping the process would not close it.
-        "-o",
-        "ControlMaster=no",
-        "-o",
-        "ControlPath=none",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ExitOnForwardFailure=yes",
-        "-o",
-        "ServerAliveInterval=15",
-        "-L",
-        f"127.0.0.1:{port}:127.0.0.1:{port}",
-        host,
+        *conn.ssh(
+            "-N",
+            # Its own connection, not a shared master (Lima uses one): through the master the
+            # forward would outlive this process, and stopping the process would not close it.
+            "-o",
+            "ControlMaster=no",
+            "-o",
+            "ControlPath=none",
+            "-o",
+            "ExitOnForwardFailure=yes",
+            "-o",
+            "ServerAliveInterval=15",
+            "-L",
+            f"127.0.0.1:{port}:127.0.0.1:{port}",
+        ),
+        conn.host,
     ]
 
 
@@ -58,16 +54,16 @@ class Tunnels:
     def __init__(
         self,
         spawn: Callable[[list[str]], Proc] = _spawn,
-        ssh_config: Path = DEFAULT_SSH_CONFIG,
+        settings: LabSettings | None = None,
     ) -> None:
         self._spawn = spawn
-        self._ssh_config = ssh_config
+        self.settings = settings or LabSettings.load()
         self._open: dict[str, tuple[int, Proc]] = {}
         self._lock = threading.Lock()
 
     def start(self, cid: str, port: int) -> None:
         self.stop(cid)
-        proc = self._spawn(ssh_forward_command(port, ssh_config=self._ssh_config))
+        proc = self._spawn(ssh_forward_command(port, self.settings.connection()))
         with self._lock:
             self._open[cid] = (port, proc)
 

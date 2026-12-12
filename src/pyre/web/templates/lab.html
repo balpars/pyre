@@ -7,11 +7,47 @@
   <div>
     <div class="eyebrow">Isolated detonation environment</div>
     <h1>Lab</h1>
-    <div class="sub">A Lima VM on this machine. Each run gets its own internal network: the target, a researcher box with fake credentials, and a gateway that sends all outside traffic to a sinkhole. Tetragon and pcap watch both sides.</div>
+    <div class="sub">A Linux machine of its own where PoCs run. Each run gets its own internal network: the target, a researcher box with fake credentials, and a gateway that sends all outside traffic to a sinkhole. Tetragon and pcap watch both sides.</div>
   </div>
 </div>
 
-{% if st.vm.needs_setup %}
+{% if st.isolation %}{% set iso = st.isolation %}{% endif %}
+<section class="card" id="connection">
+  <div class="card-head"><h2>{{ ui.icon("server") }}Where the lab runs</h2><span class="chip mono">{{ st.conn.label }}</span></div>
+  <p class="prose">The lab is your choice. The recommended setup is a VM: a Lima VM on this machine (PYRE's template, the least work), or a VM you already run in VirtualBox, Proxmox, VMware, KVM or a cloud. A spare Linux box works too. PYRE reaches it over ssh and checks how well it is isolated.</p>
+  <form method="post" action="/lab/connection" class="mt-s">{{ ui.csrf_field(csrf) }}
+    <div class="fields">
+      <label class="opt-check"><input type="radio" name="kind" value="lima" {{ "checked" if lab_cfg.kind == "lima" }}> <span><b>Lima VM on this machine</b></span></label>
+      <label class="opt-check"><input type="radio" name="kind" value="ssh" {{ "checked" if lab_cfg.kind == "ssh" }}> <span><b>A Linux host I run</b>, over ssh</span></label>
+    </div>
+    <div class="fields mt-s">
+      <div class="field grow"><label for="lab-host">ssh destination</label>
+        <input id="lab-host" name="host" type="text" maxlength="290" autocomplete="off" spellcheck="false" placeholder="pyre@192.168.56.10 or a Host alias" value="{{ lab_cfg.host }}"></div>
+      <div class="field"><label for="lab-port">Port</label>
+        <input id="lab-port" name="port" type="number" min="1" max="65535" placeholder="22" value="{{ lab_cfg.port or '' }}"></div>
+      <div class="field grow"><label for="lab-key">Key file (optional)</label>
+        <input id="lab-key" name="identity" type="text" maxlength="500" autocomplete="off" spellcheck="false" placeholder="~/.ssh/pyre_lab" value="{{ lab_cfg.identity or '' }}"></div>
+      <button class="btn btn-sm" type="submit">{{ ui.icon("check", "sm") }}Save</button>
+    </div>
+    <p class="muted mt-s">The host and port are only used for the ssh lab. PYRE never forwards your ssh agent or X11 to the lab, and accepts the lab's host key the first time it connects.</p>
+  </form>
+</section>
+
+{% if st.conn.remote and (not st.vm.running or (st.doctor_job and st.doctor_job.status == "failed") or (st.doctor and not st.doctor.lab)) %}
+<section class="card mt" id="setup">
+  <div class="card-head"><h2>{{ ui.icon("server") }}Set up your lab host</h2><span class="chip mono">{{ st.conn.host }}</span></div>
+  {% if not st.vm.running %}<div class="callout warn">{{ ui.icon("alert") }}<div class="grow"><b>ssh does not get through.</b> {{ st.vm.detail }}</div></div>{% endif %}
+  <ol class="setup-steps">
+    <li><b>A machine only for the lab</b>: Ubuntu 24.04 on x86_64, ideally a VM you can snapshot. No shared folders, no shared clipboard, no cloud role. Log in with an ssh key as a user with passwordless sudo.</li>
+    <li><b>Sync code to lab</b>, using the button below.</li>
+    <li><b>Install Docker, Tetragon and the lab images</b> on it (a few minutes):
+      <pre class="console">{{ bootstrap_cmd }}</pre></li>
+    <li><b>Run lab check.</b> Every check should pass, and the isolation check shows what to tighten.</li>
+  </ol>
+</section>
+{% endif %}
+
+{% if st.vm.needs_setup and not st.conn.remote %}
 <section class="card" id="setup">
   <div class="card-head"><h2>{{ ui.icon("server") }}Set up the lab</h2><span class="chip">{{ host.name }}</span></div>
   {% if not host.template %}
@@ -32,15 +68,23 @@
 </section>
 {% endif %}
 
-<div class="grid grid-3{{ ' mt' if st.vm.needs_setup }}">
+<div class="grid grid-3 mt">
   <section class="card">
-    <div class="card-head"><h2>{{ ui.icon("server") }}VM</h2><span class="pill pill-{{ 'ok' if st.vm.running else 'off' }}"><span class="dot"></span>{{ st.vm.text }}</span></div>
+    <div class="card-head"><h2>{{ ui.icon("server") }}{{ "Lab host" if st.conn.remote else "VM" }}</h2><span class="pill pill-{{ 'ok' if st.vm.running else 'off' }}"><span class="dot"></span>{{ st.vm.text }}</span></div>
+    {% if st.conn.remote %}
+    <p class="prose"><code>{{ st.conn.host }}</code> over ssh.{% if st.vm.detail %} <span class="muted">{{ st.vm.detail }}</span>{% endif %}</p>
+    <div class="card-foot">
+      {% if st.vm.running %}<span class="muted">Reachable. Detonations and target actions are available.</span>
+      {% else %}<a class="btn btn-sm" href="/lab">{{ ui.icon("refresh", "sm") }}Try again</a><span class="muted">Start that machine yourself.</span>{% endif %}
+    </div>
+    {% else %}
     <p class="prose">Lima instance <code>pyre-lab</code>.{% if st.vm.detail %} <span class="muted">{{ st.vm.detail }}</span>{% endif %}</p>
     <div class="card-foot">
       {% if not st.vm.running %}
       <form method="post" action="/lab/vm/start" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-primary btn-sm" type="submit" {{ "disabled" if st.vm.needs_setup }}>{{ ui.icon("power", "sm") }}Start VM</button></form>
       {% else %}<span class="muted">Running. Detonations and target actions are available.</span>{% endif %}
     </div>
+    {% endif %}
   </section>
 
   <section class="card">
@@ -60,7 +104,7 @@
   <section class="card">
     <div class="card-head"><h2>{{ ui.icon("upload") }}Lab code</h2>
       {% if last_sync %}<span class="chip {{ 'ok' if last_sync.status == 'done' else ('bad' if last_sync.status == 'failed' else 'ember') }}">{{ last_sync.status }}</span>{% endif %}</div>
-    <p class="prose">The VM runs its own copy of PYRE. After changing code here, sync it so lab runs use the same version.</p>
+    <p class="prose">The lab runs its own copy of PYRE. After changing code here, sync it so lab runs use the same version.</p>
     <div class="card-foot">
       {% if can_sync %}
       <form method="post" action="/lab/sync" data-busy="Syncing…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit" {{ "disabled" if not st.vm.running }}>{{ ui.icon("upload", "sm") }}Sync code to lab</button></form>
@@ -81,6 +125,24 @@
   {% endif %}
 </section>
 
+<section class="card mt" id="isolation">
+  <div class="card-head"><h2>{{ ui.icon("shield") }}Isolation</h2>
+    {% if iso %}<span class="chip {{ {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'}[iso.level] }}">{{ {'ok': 'isolated', 'warn': 'weak spots', 'bad': 'not isolated'}[iso.level] }}</span>{% endif %}</div>
+  <p class="prose">If a PoC broke out of its container, what would it land on? These checks look for what ties the lab to things that matter: shared folders, a shared Docker, an open Docker API, cloud credentials, your keys. Nothing is blocked. You decide.</p>
+  {% if iso %}
+  <div class="checks mt-s">
+    {% for c in iso.checks %}
+    <div class="check s-{{ {'ok': 'ok', 'info': 'info', 'warn': 'warn', 'bad': 'fail'}[c.status.value] }}">
+      <div class="top"><span class="name" title="{{ c.name }}">{{ ui.icon("check" if c.status.value == "ok" else ("x" if c.status.value == "bad" else "alert"), "sm") }}{{ c.name }}</span><span class="secs">{{ c.status.value }}</span></div>
+      <div class="detail">{{ c.detail }}{% if c.fix %} <b>Fix:</b> {{ c.fix }}{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+    {{ ui.empty("shield", "Runs with the lab check.") }}
+  {% endif %}
+</section>
+
 <section class="card mt" id="testbed">
   <div class="card-head"><h2>{{ ui.icon("target") }}Testbed</h2><span class="hint">Our own apps and scenario PoCs that test the lab itself.</span></div>
   <p class="prose">Brings up apps on different distributions and stacks and runs scenarios with a known expected result through the full detonation, so you can see the lab works before trusting it with a real PoC.</p>
@@ -92,7 +154,7 @@
   {% if targets_error %}
     <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>Could not reach the lab.</b><pre>{{ targets_error }}</pre></div></div>
   {% elif not st.vm.running %}
-    <p class="muted">The VM is not running.</p>
+    <p class="muted">{{ "The lab host is not reachable." if st.conn.remote else "The VM is not running." }}</p>
   {% elif targets %}
   <div class="table-wrap">
     <table>
