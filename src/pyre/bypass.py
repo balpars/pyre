@@ -544,7 +544,7 @@ def judge(result: BypassResult) -> list[BypassFinding]:
                 target=label,
                 detail=f"The CVE's own request works on {t.version}: that release was never "
                 "fixed, and the advisory's range leaves it out. If the vendor's own advisory text "
-                "already names it, the range data is wrong; otherwise report it privately.",
+                "already names it, the range data is wrong. Otherwise report it privately.",
             )
         )
     for p in result.probes:
@@ -560,8 +560,8 @@ def judge(result: BypassResult) -> list[BypassFinding]:
                     kind="known_related",
                     candidate=p.candidate,
                     target=p.target,
-                    detail=f"{p.candidate} works on {t.version}; {cve} already lists that release "
-                    "(an incomplete fix someone found before). Rediscovered.",
+                    detail=f"{p.candidate} works on {t.version}, and {cve} already lists that release "
+                    "(an incomplete fix someone found before). Known, nothing new.",
                 )
             )
         elif t.kind == "mitigated":
@@ -624,15 +624,15 @@ def _summary(result: BypassResult) -> str:
     if known:
         where = ", ".join(sorted({f"{f.candidate} on {f.target}" for f in known}))
         return (
-            f"{len(alive)} of {tried} variations reached the bug; {where}: an incomplete fix a "
-            "related CVE already lists (rediscovered). Nothing new."
+            f"{len(alive)} of {tried} variations reached the bug. {where}: an incomplete fix a "
+            "related CVE already lists (known). Nothing new."
         )
     if not alive:
         return f"None of the {tried} variations reached the bug on the vulnerable build."
     if untested(result) and len(untested(result)) == len(result.targets) - 1:
         return f"{len(alive)} of {tried} variations reached the bug."
     return (
-        f"{len(alive)} of {tried} variations reached the bug; none got past the fix or the "
+        f"{len(alive)} of {tried} variations reached the bug, and none got past the fix or the "
         "mitigation."
     )
 

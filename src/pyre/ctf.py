@@ -122,7 +122,7 @@ def make_challenge(
     now: datetime | None = None,
 ) -> Challenge:
     if not check.validated:
-        raise CtfError("the clean check is not validated in the lab; build a validated one first")
+        raise CtfError("the clean check is not validated in the lab, build a validated one first")
     if not _FLAG_PATH_RE.fullmatch(flag_path) or ".." in flag_path:
         raise CtfError(f"invalid flag path: {flag_path!r}")
     impact = (check.impact or "exploit").replace("-", " ")
@@ -302,7 +302,7 @@ Upgrade to the fixed version{f" (`{challenge.patched_image}`)" if challenge.patc
 
 PYRE built it from lab run `{challenge.source_run}` ({challenge.source_verdict}). Nothing comes from
 that PoC's code: the solve is the clean check PYRE rebuilt from the request that reached the
-target, validated in the lab. PYRE proves that the intended path works; it cannot prove that no
+target, validated in the lab. PYRE proves that the intended path works. It cannot prove that no
 other path exists.
 """
 
@@ -311,7 +311,7 @@ def readme(challenge: Challenge) -> str:
     return f"""# {challenge.title} ({challenge.id})
 
 A PYRE CTF challenge for {challenge.cve_id}. **This is a deliberately vulnerable service.** Run it
-only on an isolated machine; its port is published on 127.0.0.1.
+only on an isolated machine. Its port is published on 127.0.0.1.
 
 ## For players
 
@@ -329,7 +329,7 @@ docker compose down
 - `challenge.yaml`: title, description, hints, flag (keep it out of the players' copy)
 - `flag.txt`: mounted read-only at `{challenge.flag_path}`
 - `solve/`: the solve script and the writeup. Change the flag by editing `flag.txt` and
-  `challenge.yaml`; the solve finds any flag of the form `PYRE{{…}}`.
+  `challenge.yaml`. The solve finds any flag of the form `PYRE{{…}}`.
 """
 
 

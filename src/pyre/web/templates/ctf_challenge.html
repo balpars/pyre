@@ -20,7 +20,7 @@
     <p>{{ ch.description }}</p>
     {% if machine and tunnel_port %}
       <p class="mt-s"><span class="chip ok">running</span> <a class="mono" href="http://127.0.0.1:{{ tunnel_port }}/" target="_blank" rel="noopener">http://127.0.0.1:{{ tunnel_port }}/</a></p>
-      <p class="muted">Only on this machine (127.0.0.1); the lab forwards nothing else.</p>
+      <p class="muted">Only on this machine (127.0.0.1). The lab forwards nothing else.</p>
     {% elif machine %}
       <p class="mt-s"><span class="chip warn">running, not connected</span> <span class="muted">The machine is up in the lab, but this web app has no forward to it (it was restarted). Connect again.</span></p>
     {% else %}
@@ -47,7 +47,7 @@
   <section class="card" id="proof">
     <div class="card-head"><h2>{{ ui.icon("shield") }}Proof</h2><span class="hint">PYRE ran the solve in the lab</span></div>
     {% if ch.validated %}<p><span class="chip ok">solve proven</span> <span class="muted">the flag comes back from the vulnerable machine and not from the fixed one</span></p>
-    {% else %}<p><span class="chip bad">not proven</span> <span class="muted">the solve did not behave as expected; see below</span></p>{% endif %}
+    {% else %}<p><span class="chip bad">not proven</span> <span class="muted">the solve did not behave as expected, see below</span></p>{% endif %}
     <div class="table-wrap mt-s"><table class="resp"><thead><tr><th>Target</th><th>Image</th><th>Solve</th></tr></thead><tbody>
       {% for r in ch.validation %}
       <tr><td class="nowrap">{{ r.variant }}</td>

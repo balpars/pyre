@@ -127,7 +127,7 @@ _WRITES = (EventKind.FILE_WRITE, EventKind.FS_CHANGE)
 def check_threat(observation: Observation) -> ThreatResult:
     if not observation.sensor_check.researcher_ok:
         detail = (
-            "Researcher box sensors failed the sensor check; Threat could not be measured. "
+            "Researcher box sensors failed the sensor check, so Threat could not be measured. "
             f"{observation.sensor_check.detail}"
         ).strip()
         return ThreatResult(
@@ -327,7 +327,7 @@ def _target_egress(
             dest,
             (
                 f"The target reached a public OOB service on a session the PoC did not open "
-                f"(an ID baked into the PoC; its owner learns the target is vulnerable): "
+                f"(an ID baked into the PoC, so its owner learns the target is vulnerable): "
                 f"{e.dst or dest}"
             ),
             Severity.HIGH,

@@ -37,9 +37,9 @@ of four verdicts:
    call before its path lookup, so a refused container escape or a `docker.sock` open still shows up as an attempt. A fake internet
    answers every DNS name and terminates TLS, so exfiltration that thinks it's encrypted gets read. Stolen tokens
    are found even inside base64, hex, gzip or DNS labels.
-5. **It finds vulnerable builds the advisory missed.** A version sweep attacks every release around the advisory's
-   range, and a mitigation stress test mutates the request against fixed builds and your own config. With no hints,
-   it rediscovered CVE-2021-42013, the incomplete fix of CVE-2021-41773.
+5. **It hunts for vulnerable builds the advisory missed.** A version sweep attacks every release around the
+   advisory's range, and a mitigation stress test mutates the request against fixed builds and your own config.
+   Benchmarked on a known case: on CVE-2021-41773 both flag 2.4.50, the incomplete fix that became CVE-2021-42013.
 6. **Bring your own PoC.** Drop files or a zip into the browser, watch the run live, and get the verdict with its
    evidence: syscalls, connections, file access, pcap.
 7. **One-click CTF labs.** A working run becomes a challenge: the verified target with a random flag, the clean
@@ -100,11 +100,11 @@ only look at container processes, so the host's own noise stays out.
 
 All traffic that leaves the lab network goes to PYRE's gateway, which answers instead of the internet:
 
-- fake DNS that answers every name, so a PoC that needs to resolve its C2 server keeps going and shows its hand;
-- a sinkhole that accepts any TCP connection and records what was sent;
+- fake DNS that answers every name, so a PoC that needs to resolve its C2 server keeps going and shows its hand
+- a sinkhole that accepts any TCP connection and records what was sent
 - TLS termination with a self-signed certificate: a PoC that doesn't verify certificates sends its data in clear
-  text where PYRE can read it, and one that does verify still leaves its SNI behind;
-- a pcap of the whole run.
+  text where PYRE can read it, and one that does verify still leaves its SNI behind
+- a pcap of the whole run
 
 Data rarely leaves in plain text, so PYRE looks for canaries and honeytokens in raw, URL-encoded, base64, hex,
 gzip-plus-base64 and DNS-label form.
@@ -142,12 +142,16 @@ A MALICIOUS or INERT PoC has no working request, so it gets no check.
 
 Once PYRE can build a target and prove it vulnerable, other questions get cheap to answer.
 
-- **Version sweep.** Build every release around the advisory's range and attack each one. It finds versions the
-  advisory missed: a "fixed" release that is still exploitable, or an older one the range left out. On Apache httpd
-  it flags 2.4.50 on its own, the incomplete fix that later became CVE-2021-42013.
+- **Version sweep.** Build every release around the advisory's range and attack each one with the verifier and the
+  request variants in the CVE's catalog entry. It looks for versions the advisory missed: a "fixed" release that is
+  still exploitable, or an older one the range left out. The benchmark is a case with a known answer: on Apache httpd
+  CVE-2021-41773, 2.4.50 falls only to the double-encoded request, the incomplete fix that became CVE-2021-42013.
 - **Mitigation stress test.** Give PYRE your configuration and it varies its request (encodings, path tricks,
-  headers, routes) to see whether your mitigation holds. Run with no hints against CVE-2021-41773, it rediscovered the
-  CVE-2021-42013 bypass.
+  headers, routes) to see whether your mitigation holds. The same mutations also run against fixed releases. With the
+  catalog variants turned off, the generic mutations still find the one spelling that gets past 2.4.50's fix
+  (CVE-2021-42013 again, and the mutation set does include that encoding). Probes on Vite, Grafana, Flink and
+  Next.js have found nothing new so far. On Vite they found only the later bypasses that already have their own
+  CVEs. A new finding would go to the vendor privately.
 - **Setup check.** Upload your Dockerfile, compose file, lockfiles or server config. PYRE tells you whether you're
   affected, mitigated or not affected, and why. It reads the files and never runs them. A lab test can confirm the
   answer on a copy of your setup.
@@ -198,14 +202,41 @@ test run too. `sudo pyre lab-check` re-runs everything proven so far on your own
 
 ## Setup
 
-```bash
-uv venv -p 3.12 .venv && uv pip install -p .venv -e ".[dev,web]"
-pyre-web                           # opens on http://127.0.0.1:8765
-```
+PYRE has two parts. The web UI runs on your machine as a normal user. The lab, where PoCs actually run, is a
+separate Linux VM that PYRE drives over ssh, so a hostile PoC never touches your own Docker, files or keys. Tetragon
+also needs a real Linux kernel with BTF, which is one more reason the lab is a VM even on a Linux machine.
 
-For the lab, start `lab/lima/pyre-lab-mac.yaml` with Lima on a Mac, or run `sudo bash lab/bootstrap.sh "$PWD"` on a
-Linux host (Docker, Tetragon with PYRE's policies, the gateway and researcher images). Then check it with
-`sudo .venv/bin/pyre doctor`. The Lab page in the web UI walks you through all of this.
+Supported hosts: an Apple Silicon Mac, or an x86_64 Linux machine with KVM. Both use [Lima](https://lima-vm.io) for
+the VM.
+
+1. Get PYRE and start the web UI (needs [uv](https://docs.astral.sh/uv/)):
+
+   ```bash
+   git clone https://github.com/balpars/pyre && cd pyre
+   uv venv -p 3.12 .venv && uv pip install -p .venv -e ".[web]"
+   .venv/bin/pyre-web                 # http://127.0.0.1:8765
+   ```
+
+2. Install Lima 2.x. On a Mac: `brew install lima`. On Linux, also QEMU (`qemu-system-x86 qemu-utils ovmf` on
+   Debian or Ubuntu) and access to `/dev/kvm`.
+
+3. Create the lab VM and install Docker, Tetragon and the lab images in it. This takes a few minutes the first
+   time. The Lab page in the web UI shows the same steps with buttons.
+
+   ```bash
+   limactl create --tty=false --name pyre-lab lab/lima/pyre-lab-mac.yaml   # Linux: pyre-lab-linux.yaml
+   limactl start pyre-lab
+   bash lab/sync.sh                   # copies PYRE into the VM
+   limactl shell pyre-lab -- bash -lc 'cd ~/pyre && sudo bash lab/bootstrap.sh'
+   ```
+
+4. Open the Lab page and click **Run lab check**. Once all 20 checks pass, the lab is ready.
+
+No lab yet? `pyre run <cve> --mock` replays recorded runs, so you can see every verdict without one (see Usage).
+
+A spare x86_64 Linux box can also be the lab without a VM: `sudo bash lab/bootstrap.sh "$PWD"` sets it up, and you
+drive it from the CLI there (`sudo .venv/bin/pyre doctor`, `lab-check`, `run`). The web UI only talks to the Lima VM
+for now.
 
 ## Usage
 

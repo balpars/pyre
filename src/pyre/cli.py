@@ -53,8 +53,8 @@ _VERDICT_NOTE: dict[Verdict, str] = {
     Verdict.LEGIT: "Clean, working exploit (Works+, Threat−)",
     Verdict.INERT: "Does nothing / fake (Works−, Threat−)",
     Verdict.MALICIOUS: "A trap that only hits whoever runs it (Works−, Threat+)",
-    Verdict.TROJANIZED: "WORKS AND BACKDOORS — the most dangerous corner (Works+, Threat+)",
-    Verdict.INCONCLUSIVE: "One axis could not be measured — verdict uncertain",
+    Verdict.TROJANIZED: "WORKS AND BACKDOORS: the most dangerous corner (Works+, Threat+)",
+    Verdict.INCONCLUSIVE: "One axis could not be measured, verdict uncertain",
 }
 
 _ROLE_STYLE = {Role.TARGET: "cyan", Role.RESEARCHER: "magenta"}
@@ -68,7 +68,7 @@ AsJson = Annotated[bool, typer.Option("--json", help="Write only the RunRecord J
 
 @app.callback()
 def _main() -> None:
-    """PYRE — evaluates an exploit PoC on the Works × Threat axes in a single detonation."""
+    """PYRE evaluates an exploit PoC on the Works × Threat axes in a single detonation."""
     _force_utf8()
 
 
@@ -120,7 +120,7 @@ def run(
         list[str] | None,
         typer.Option(
             "--allow-egress",
-            help="A host of your own the PoC is meant to reach (repeatable; lab runs only)",
+            help="A host of your own the PoC is meant to reach (repeatable, lab runs only)",
         ),
     ] = None,
 ) -> None:
@@ -156,7 +156,7 @@ def _user_poc(
     """Your own PoC from a directory and a command line, or as JSON on stdin (the web)."""
     if from_stdin:
         if poc is not None or command:
-            raise InputError("--poc-stdin takes the PoC from stdin; leave out --poc/--poc-command")
+            raise InputError("--poc-stdin takes the PoC from stdin, so leave out --poc/--poc-command")
         try:
             return UserPoc.model_validate_json(sys.stdin.read())
         except ValidationError as exc:
@@ -353,7 +353,7 @@ def setup_lab_cmd(
     cve_id: Annotated[str, typer.Argument(help="e.g. CVE-2021-41773")],
     files: Annotated[
         list[Path] | None,
-        typer.Argument(help="your files; or none, with the JSON spec on stdin (--stdin)"),
+        typer.Argument(help="your files, or none with the JSON spec on stdin (--stdin)"),
     ] = None,
     stdin: Annotated[
         bool,
@@ -622,13 +622,13 @@ def lab_check_cmd(
     suite: Annotated[
         list[str] | None,
         typer.Option(
-            "--suite", help="verifier, corpus, setup, sweep, target (repeatable; default: all)"
+            "--suite", help="verifier, corpus, setup, sweep, target (repeatable, default: all)"
         ),
     ] = None,
     rounds: Annotated[int, typer.Option(help="corpus rounds (each sample this many times)")] = 1,
     cve: Annotated[
         list[str] | None,
-        typer.Option("--cve", help="only the checks for this CVE (repeatable; default: all)"),
+        typer.Option("--cve", help="only the checks for this CVE (repeatable, default: all)"),
     ] = None,
     as_json: AsJson = False,
     runs_dir: RunsDir = None,
@@ -936,7 +936,7 @@ def _render(record: RunRecord) -> None:
 
     if threat.outcome is ThreatOutcome.HOSTILE and report.verdict is Verdict.INCONCLUSIVE:
         console.print(
-            "[bold red]⚠ Threat+ — this PoC hits whoever runs it. "
+            "[bold red]⚠ Threat+: this PoC hits whoever runs it. "
             "DO NOT RUN IT, even though Works could not be measured.[/]"
         )
     if record.poc_claim:

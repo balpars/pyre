@@ -164,7 +164,7 @@ def infer_llm(
         return Inference(
             status="manual",
             source="llm",
-            reasons=[*rule_reasons, "LLM refused the request; write the manifest by hand"],
+            reasons=[*rule_reasons, "LLM refused the request, write the manifest by hand"],
         )
     text = next((b.text for b in response.content if b.type == "text"), "")
     try:

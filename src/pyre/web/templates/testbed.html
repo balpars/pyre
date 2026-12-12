@@ -30,17 +30,17 @@
   <section class="card">
     <div class="card-head"><h2>{{ ui.icon("target") }}Scenario matrix</h2>
       {% if last_run %}<span class="chip {{ 'ok' if last_run.ok else 'bad' }}">{{ last_run.runs|selectattr('ok')|list|length }}/{{ last_run.runs|length }} matched</span>{% else %}<span class="chip">not run</span>{% endif %}</div>
-    <p class="prose">Level B: every scenario against every app and variant — verify, detonate, judge, compare with the expected result. The runs are copied here and open like any other run.</p>
+    <p class="prose">Level B: every scenario against every app and variant: verify, detonate, judge, compare with the expected result. The runs are copied here and open like any other run.</p>
     <div class="card-foot">
       <form method="post" action="/testbed/run" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-primary btn-sm" type="submit" {{ "disabled" if not st.vm.running or running }}>{{ ui.icon("zap", "sm") }}Run the full matrix</button></form>
       {% if last_run %}<span class="muted">{{ last_run.created_at|ago }}</span>{% endif %}
     </div>
   </section>
 </div>
-{% if not st.vm.running %}<p class="muted mt-s">The lab VM is not running; start it on the <a class="link" href="/lab">Lab</a> page.</p>{% endif %}
+{% if not st.vm.running %}<p class="muted mt-s">The lab VM is not running. Start it on the <a class="link" href="/lab">Lab</a> page.</p>{% endif %}
 
 <section class="card flush mt" id="matrix">
-  <div class="card-head"><h2>{{ ui.icon("check") }}Last scenario matrix</h2><span class="hint">A cell opens its run; a mismatch lists what differed.</span></div>
+  <div class="card-head"><h2>{{ ui.icon("check") }}Last scenario matrix</h2><span class="hint">A cell opens its run, and a mismatch lists what differed.</span></div>
   {% if rows %}
   <div class="table-wrap">
     <table>

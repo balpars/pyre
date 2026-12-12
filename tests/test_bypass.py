@@ -197,7 +197,7 @@ def test_probe_screens_then_tries_survivors_past_the_fix() -> None:
     assert {p.candidate for p in res.probes} <= set(res.alive)
     found = {(f.kind, f.candidate, f.target) for f in res.findings}
     assert ("known_related", "dots-nibble-encoded", "fixed 2.4.50") in found
-    assert not res.new_findings and "rediscovered" in res.summary
+    assert not res.new_findings and "already lists" in res.summary
 
 
 def test_a_page_that_shows_the_canary_itself_gets_route_and_header_tricks() -> None:

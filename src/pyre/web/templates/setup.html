@@ -51,7 +51,7 @@
 {% if report.status in ("affected", "mitigated") and report.components %}
 <section class="card mt" id="lab-test">
   <div class="card-head"><h2>{{ ui.icon("zap") }}Test it in the lab</h2><span class="hint">optional · the advisory's answer stands without it</span></div>
-  <p class="muted">PYRE rebuilds the part of your setup this CVE is about, your version and your configuration files, and attacks it with its own exploit requests, each case on a fresh target: <b>as uploaded</b>{{ ", <b>with the mitigation edit</b>"|safe if mit_edits }}{{ ", <b>with the upgrade</b>"|safe if report.upgrades }}. A hit proves it; a miss means PYRE's requests did not work, not that the setup is safe. Your files go to the lab for the build only and are removed with each run.</p>
+  <p class="muted">PYRE rebuilds the part of your setup this CVE is about, your version and your configuration files, and attacks it with its own exploit requests, each case on a fresh target: <b>as uploaded</b>{{ ", <b>with the mitigation edit</b>"|safe if mit_edits }}{{ ", <b>with the upgrade</b>"|safe if report.upgrades }}. A hit proves it. A miss means PYRE's requests did not work, not that the setup is safe. Your files go to the lab for the build only and are removed with each run.</p>
   {% if not lab_ready %}
   {{ ui.locked("No lab test for this CVE yet", "the catalog has no verifier or no way to rebuild this product with your files.") }}
   {% else %}
@@ -60,11 +60,11 @@
     {{ carry_files() }}
     {% for e in mit_edits %}
     {% set own = mit_text.get(e.file) if mit_text else none %}
-    <div class="field mt-s"><label for="mit-{{ loop.index }}">Mitigation to test: <span class="mono">{{ e.file }}</span> {% if own %}with the demo's hand-written rule (at the end of the file; weak on purpose). Tick the stress test to see whether it holds.{% else %}with PYRE's edit. Change it to test your own.{% endif %}</label>
+    <div class="field mt-s"><label for="mit-{{ loop.index }}">Mitigation to test: <span class="mono">{{ e.file }}</span> {% if own %}with the demo's hand-written rule (at the end of the file, weak on purpose). Tick the stress test to see whether it holds.{% else %}with PYRE's edit. Change it to test your own.{% endif %}</label>
       <textarea id="mit-{{ loop.index }}" name="mitigation:{{ e.file }}" class="code-edit" rows="14" spellcheck="false">{{ own or e.new_text }}</textarea></div>
     {% endfor %}
     {% if mit_edits %}
-    <label class="opt-check mt-s"><input type="checkbox" name="stress" value="1"> <span><b>Stress-test the mitigation</b>: try easy variations of the exploit requests (encodings, query and route tricks) against it, not only PYRE's own. Every variation that breaks your setup as uploaded is tried against the mitigation; one that still works is shown with its request. About two dozen extra runs.</span></label>
+    <label class="opt-check mt-s"><input type="checkbox" name="stress" value="1"> <span><b>Stress-test the mitigation</b>: try easy variations of the exploit requests (encodings, query and route tricks) against it, not only PYRE's own. Every variation that breaks your setup as uploaded is tried against the mitigation, and one that still works is shown with its request. About two dozen extra runs.</span></label>
     {% endif %}
     <button class="btn btn-primary mt-s" type="submit">{{ ui.icon("play", "sm") }}Test in the lab</button>
   </form>
@@ -75,7 +75,7 @@
 <section class="card mt" id="model">
   <div class="card-head"><h2>{{ ui.icon("eye") }}Model's reading</h2><span class="hint">optional · notes only, never changes the answer</span></div>
   {% if reading is none %}
-  <p class="muted">A fixed rule sees one file and no context. A model can spot what it misses: an <code>Include</code> that re-opens a block, a later setting that overrides the mitigation, a module that makes the bug worse. It runs on your configured model (local by default); every note must quote the line it cites.</p>
+  <p class="muted">A fixed rule sees one file and no context. A model can spot what it misses: an <code>Include</code> that re-opens a block, a later setting that overrides the mitigation, a module that makes the bug worse. It runs on your configured model (local by default). Every note must quote the line it cites.</p>
   <form method="post" action="/cve/{{ cve }}/setup-check" data-busy="The model is reading… (up to a minute)">
     {{ ui.csrf_field(csrf) }}
     {{ carry_files() }}

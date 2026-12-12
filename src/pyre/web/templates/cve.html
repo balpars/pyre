@@ -151,7 +151,7 @@
             {% endfor %}
           </ul>
         {% else %}
-          <p class="muted">None. Detonation brings its own target up and tears it down; use “Bring up” only to inspect a target by hand.</p>
+          <p class="muted">None. Detonation brings its own target up and tears it down. Use “Bring up” only to inspect a target by hand.</p>
         {% endif %}
       {% endif %}
     </section>
@@ -211,7 +211,7 @@
       {% if sweep.findings %}
       <ul class="list mt-s">
         {% for f in sweep.findings %}
-        <li><span class="chip {{ 'bad' if f.kind in ('fix_incomplete', 'range_too_narrow') else 'warn' if f.kind == 'known_related' else '' }}">{{ f.kind.replace("_", " ") }}</span><div class="grow"><span class="mono">{{ f.version }} · {{ f.request }}</span> — {{ f.detail }}</div></li>
+        <li><span class="chip {{ 'bad' if f.kind in ('fix_incomplete', 'range_too_narrow') else 'warn' if f.kind == 'known_related' else '' }}">{{ f.kind.replace("_", " ") }}</span><div class="grow"><span class="mono">{{ f.version }} · {{ f.request }}</span>: {{ f.detail }}</div></li>
         {% endfor %}
       </ul>
       {% endif %}
@@ -240,10 +240,10 @@
         <p class="prose">{{ selection.ids|length }} selected <span class="muted">({{ selection.mode }}, {{ selection.selected_at|ago }})</span></p>
         <div class="chips">{% for i in selection.ids %}<span class="chip mono">{{ i }}</span>{% endfor %}</div>
       {% else %}
-        <p class="muted">No PoCs selected yet. Search GitHub and Exploit-DB (metadata only; no code is downloaded).</p>
+        <p class="muted">No PoCs selected yet. Search GitHub and Exploit-DB (metadata only, no code is downloaded).</p>
       {% endif %}
       <div class="section-title" id="fetch">Fetch into quarantine</div>
-      {{ ui.locked("Downloading PoC code is turned off", "awaiting your approval. Selected PoCs will be fetched into a quarantine inside the lab VM only; this interface never shows PoC code.") }}
+      {{ ui.locked("Downloading PoC code is turned off", "awaiting your approval. Selected PoCs will be fetched into a quarantine inside the lab VM only, and this interface never shows PoC code.") }}
     </section>
   </div>
 
@@ -253,7 +253,7 @@
       <div class="card-head"><h2>{{ ui.icon("zap") }}Detonate</h2></div>
       <p class="prose">One run in the lab: bring up the target and researcher box, start the sensors, run, collect, tear down, then judge.</p>
       <ul class="list">
-        <li><div class="grow"><b>Null PoC</b><div class="muted">A harmless command instead of a PoC. Checks the whole pipeline end to end; Threat should come back SAFE.</div></div><span class="chip ok">available</span></li>
+        <li><div class="grow"><b>Null PoC</b><div class="muted">A harmless command instead of a PoC. Checks the whole pipeline end to end, and Threat should come back SAFE.</div></div><span class="chip ok">available</span></li>
         {% if samples %}<li><div class="grow"><b>Corpus samples</b><div class="muted">PYRE's own labeled PoCs for this CVE (one per verdict corner), run with the sensors on.</div></div><span class="chip ok">{{ samples|length }} available</span></li>{% endif %}
         <li><div class="grow"><b>Your own PoC</b><div class="muted">Files you upload, run once in the researcher box with the sensors on (below).</div></div><span class="chip ok">available</span></li>
         <li><div class="grow"><b>Selected PoCs</b><div class="muted">PoCs PYRE downloads from GitHub itself, installed and run with the sensors on.</div></div><span class="chip warn">{{ ui.icon("lock", "sm") }}approval</span></li>
@@ -268,12 +268,12 @@
             <label for="endpoints">Your own endpoints (optional)</label>
             <input id="endpoints" name="endpoints" type="text" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="collab.example.org, 198.51.100.7">
           </div>
-          <p class="muted mt-s">Hosts of yours the PoC is meant to reach (a listener, a callback server). Reaching them is shown as a sub-decision, not as Threat. Only you can declare them — they are never taken from the PoC.</p>
+          <p class="muted mt-s">Hosts of yours the PoC is meant to reach (a listener, a callback server). Reaching them is shown as a sub-decision, not as Threat. Only you can declare them. They are never taken from the PoC.</p>
           <div class="field mt-s">
             <label for="sample">PoC</label>
             <select id="sample" name="sample">
               <option value="">Null PoC (harmless command)</option>
-              {% for s in samples %}<option value="{{ s.id }}">Corpus · {{ s.id }} — {{ s.title }}</option>{% endfor %}
+              {% for s in samples %}<option value="{{ s.id }}">Corpus · {{ s.id }}: {{ s.title }}</option>{% endfor %}
             </select>
           </div>
           <button class="btn btn-primary mt-s" type="submit" {{ "disabled" if not can_detonate }}>{{ ui.icon("zap", "sm") }}Detonate</button>
@@ -301,7 +301,7 @@
           <label for="poc-command">Command</label>
           <input id="poc-command" name="command" type="text" maxlength="1000" required autocomplete="off" spellcheck="false" class="mono" placeholder="python3 exploit.py {TARGET_URL}">
         </div>
-        <p class="muted mt-s">Run from the PoC's own directory. PYRE fills in <span class="mono">{TARGET_URL}</span> <span class="mono">{TARGET_HOST}</span> <span class="mono">{TARGET_PORT}</span> for the target and <span class="mono">{LHOST}</span> <span class="mono">{LPORT}</span> for the researcher box. Python (with requests), Node, Java, Go, Ruby and bash are installed; there is no internet, so dependencies cannot be downloaded.</p>
+        <p class="muted mt-s">Run from the PoC's own directory. PYRE fills in <span class="mono">{TARGET_URL}</span> <span class="mono">{TARGET_HOST}</span> <span class="mono">{TARGET_PORT}</span> for the target and <span class="mono">{LHOST}</span> <span class="mono">{LPORT}</span> for the researcher box. Python (with requests), Node, Java, Go, Ruby and bash are installed. There is no internet, so dependencies cannot be downloaded.</p>
         <div class="fields mt-s">
           <div class="field"><label for="poc-timeout">Timeout (s)</label>
             <input id="poc-timeout" name="timeout" type="number" min="5" max="600" value="60"></div>

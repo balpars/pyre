@@ -293,7 +293,7 @@ def plan(
         )
     if env is None and choice.status == "ok" and not recipe:
         problems.append(
-            "No Vulhub environment; the target uses the official image's default configuration."
+            "No Vulhub environment, so the target uses the official image's default configuration."
         )
     if env is not None and env.missing_build_files:
         problems.append(

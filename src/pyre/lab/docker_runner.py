@@ -94,7 +94,7 @@ class PocPayload:
         if not self.ref.startswith(SHIPPED_REF_PREFIXES):
             shipped = ", ".join(f"{p}…" for p in SHIPPED_REF_PREFIXES)
             raise NotReadyError(
-                f"only PoCs shipped with PYRE ({shipped}) can run; got {self.ref!r}"
+                f"only PoCs shipped with PYRE ({shipped}) can run, got {self.ref!r}"
             )
 
     def resolve(self, values: dict[str, str]) -> list[str]:

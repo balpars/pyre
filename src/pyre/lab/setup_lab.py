@@ -295,11 +295,11 @@ def summarize(results: list[CaseResult]) -> str:
         if first is not None and first.outcome is ExploitOutcome.MISS:
             head = (
                 "Not reproduced: PYRE's exploit requests did not work against your setup as "
-                "uploaded. That is not proof it is safe; the advisory still lists your version, "
+                "uploaded. That is not proof it is safe. The advisory still lists your version, "
                 "so upgrade."
             )
         else:
-            head = "Your setup could not be tested as uploaded; the answer stays the advisory's."
+            head = "Your setup could not be tested as uploaded, so the answer stays the advisory's."
         return head
     parts = ["Confirmed in the lab: your setup as uploaded is exploitable."]
     for name, what in (("mitigation", "the mitigation edit"), ("upgrade", "the upgrade")):
@@ -391,7 +391,7 @@ def stress_test(
         )
     if (m := by_result.get("mitigation")) is not None and m.outcome is ExploitOutcome.HIT:
         return StressResult(
-            skipped="the mitigation already fails against PYRE's own requests; fix that first."
+            skipped="the mitigation already fails against PYRE's own requests. Fix that first."
         )
 
     def one(cand: Candidate, case: LabCase, step: str) -> Probe:

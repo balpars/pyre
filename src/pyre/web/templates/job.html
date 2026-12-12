@@ -87,7 +87,7 @@
         </tbody>
       </table>
     </div>
-    <p class="muted mt-s">{{ st.reached|length }} of {{ st.tried }} variations broke your setup as uploaded; only those were tried against the mitigation. <code>{canary}</code> is PYRE's planted canary file: every variation reads only that.</p>
+    <p class="muted mt-s">{{ st.reached|length }} of {{ st.tried }} variations broke your setup as uploaded, and only those were tried against the mitigation. <code>{canary}</code> is PYRE's planted canary file: every variation reads only that.</p>
     {% endif %}
     {% endif %}
     <p class="muted mt-s">Each case: a fresh target, PYRE's {{ setup_lab.requests }} exploit request{{ "s" if setup_lab.requests != 1 }}, judged from what happened on the target (never from a response). "Exploit failed" means PYRE's requests did not work, not that the setup is safe.</p>

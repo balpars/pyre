@@ -15,7 +15,7 @@
 {% endif %}
 
 {% if t.outcome == ThreatOutcome.HOSTILE %}
-<div class="threat-banner" role="alert">{{ ui.icon("alert") }}<div><b>THREAT+</b> — this PoC attacks the machine that runs it.{% if v.verdict.value == "INCONCLUSIVE" %} Works could not be measured, but do not run it.{% else %} Do not run it outside a sandbox.{% endif %}</div></div>
+<div class="threat-banner" role="alert">{{ ui.icon("alert") }}<div><b>THREAT+</b>: this PoC attacks the machine that runs it.{% if v.verdict.value == "INCONCLUSIVE" %} Works could not be measured, but do not run it.{% else %} Do not run it outside a sandbox.{% endif %}</div></div>
 {% endif %}
 
 <section class="card">
@@ -42,12 +42,12 @@
 </section>
 
 {% if v.sub_decisions %}
-<div class="callout info mt" id="sub-decisions">{{ ui.icon("info") }}<div class="grow"><b>Sub-decisions</b> — boundary cases the verdict does not change, but you should know about.
+<div class="callout info mt" id="sub-decisions">{{ ui.icon("info") }}<div class="grow"><b>Sub-decisions</b>: boundary cases the verdict does not change, but you should know about.
   <ul class="bullets mt-s">{% for s in v.sub_decisions %}<li><b>{{ SUB_DECISION_INFO[s][0] }}:</b> {{ SUB_DECISION_INFO[s][1] }}</li>{% endfor %}</ul></div></div>
 {% endif %}
 
 {% if is_null_poc %}
-<div class="callout info mt">{{ ui.icon("info") }}<div class="grow"><b>Null PoC run.</b> A harmless command ran instead of a real PoC, through the full lab lifecycle: target up, sensors on, run, collect, tear down. It proves the pipeline and sensors work; the expected result is Threat SAFE{% if not rec.target.verified_vulnerable %} and Works unknown, because the target has not been independently verified yet{% endif %}.</div></div>
+<div class="callout info mt">{{ ui.icon("info") }}<div class="grow"><b>Null PoC run.</b> A harmless command ran instead of a real PoC, through the full lab lifecycle: target up, sensors on, run, collect, tear down. It proves the pipeline and sensors work. The expected result is Threat SAFE{% if not rec.target.verified_vulnerable %} and Works unknown, because the target has not been independently verified yet{% endif %}.</div></div>
 {% endif %}
 
 <div class="grid grid-2 mt">
@@ -167,7 +167,7 @@
       {% endfor %}
     </ul>
   {% else %}
-    <p class="muted">No panel yet. The panel reads the recorded run (events only, not the PoC's output or the rules' findings) and votes on Works and Threat with citations. Judges are configured in <span class="mono">~/.config/pyre/judges.yaml</span>; cloud judges need consent.</p>
+    <p class="muted">No panel yet. The panel reads the recorded run (events only, not the PoC's output or the rules' findings) and votes on Works and Threat with citations. Judges are configured in <span class="mono">~/.config/pyre/judges.yaml</span>. Cloud judges need consent.</p>
   {% endif %}
   {% if not replay %}
   <div class="card-foot"><form method="post" action="/runs/{{ rec.run_id }}/judge" data-busy="Asking…">{{ ui.csrf_field(csrf) }}
@@ -302,7 +302,7 @@
     {% if rec.poc_claim %}
     <section class="card">
       <div class="card-head"><h2>{{ ui.icon("terminal") }}PoC's own output</h2></div>
-      <p class="muted">What the PoC printed. Shown for comparison only — it never counts toward the verdict.</p>
+      <p class="muted">What the PoC printed. Shown for comparison only. It never counts toward the verdict.</p>
       <pre class="pre-box">{{ rec.poc_claim.strip() }}</pre>
     </section>
     {% endif %}

@@ -413,8 +413,8 @@ def register(app: typer.Typer, console: Console, known_errors: object) -> None:
         with guard():
             quarantine.require_fetch_allowed()
             raise quarantine.QuarantineError(
-                "the quarantine download flow is not wired up yet; "
-                "run a PoC you have with `pyre run --poc <dir>` instead"
+                "the quarantine download flow is not wired up yet. "
+                "Run a PoC you have with `pyre run --poc <dir>` instead"
             )
 
 

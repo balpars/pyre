@@ -255,7 +255,7 @@ def _swap_image(
                 swapped = True
         if not swapped:
             raise LabComposeError(
-                f"patched variant: '{old}' not found in the Dockerfile; cannot change FROM"
+                f"patched variant: '{old}' not found in the Dockerfile, cannot change FROM"
             )
         notes.append(f"patched: Dockerfile FROM {old} -> {new} (same configuration)")
     else:

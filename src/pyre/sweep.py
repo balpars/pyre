@@ -154,8 +154,8 @@ def compare(
                     kind="known_related",
                     version=p.version,
                     request=p.request,
-                    detail=f"{p.version} is exploitable and outside {ctx.cve_id}'s range; "
-                    f"{cve} (its incomplete fix) lists it. Rediscovered.",
+                    detail=f"{p.version} is exploitable and outside {ctx.cve_id}'s range. "
+                    f"{cve} (its incomplete fix) lists it. Known, nothing new.",
                 )
             )
         elif hit and p.advisory == "not listed":
@@ -189,7 +189,7 @@ def compare(
                     kind="weak_miss",
                     version=p.version,
                     request="all",
-                    detail=f"The advisory lists {p.version}; none of PYRE's requests worked "
+                    detail=f"The advisory lists {p.version}, but none of PYRE's requests worked "
                     "against it. Weak evidence only: another request may.",
                 )
             )
@@ -213,9 +213,9 @@ def summarize(result: SweepResult) -> str:
         rel = ", ".join(sorted({f.version for f in known}))
         return (
             f"The lab agrees with the advisories. Exploitable: {', '.join(hits)}. {rel} is outside "
-            f"{result.cve_id}'s own range: the sweep rediscovered the incomplete fix that a "
+            f"{result.cve_id}'s own range: the sweep confirms the incomplete fix that a "
             "related CVE lists."
         )
     if hits:
         return f"The lab agrees with the advisory. Exploitable: {', '.join(hits)}."
-    return "Nothing was exploitable with PYRE's requests; the sweep says nothing either way."
+    return "Nothing was exploitable with PYRE's requests, so the sweep says nothing either way."

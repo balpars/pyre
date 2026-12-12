@@ -94,7 +94,7 @@ def test_the_sweep_rediscovers_cve_2021_42013() -> None:
     assert known.version == "2.4.50" and known.request == "double-dot-encoding"
     assert r.advisory_missed == []
     assert not [f for f in r.findings if f.kind == "weak_miss"]  # cgi-bin missed, others hit
-    assert "rediscovered" in r.summary
+    assert "confirms the incomplete fix" in r.summary
     # each point: the Vulhub configuration kept, only the version changed
     env = seen[0].env
     assert env is not None and env.files["Dockerfile"].startswith("FROM httpd:2.4.47\nRUN sed")

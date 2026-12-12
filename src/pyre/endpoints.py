@@ -32,7 +32,7 @@ def normalize_endpoints(values: Iterable[str]) -> list[str]:
             continue
         if not _is_ip(value) and not (len(value) <= 253 and _DOMAIN.match(value)):
             raise InputError(
-                f"invalid endpoint: {raw.strip()[:80]!r} — give a host name or an IP address "
+                f"invalid endpoint: {raw.strip()[:80]!r} : give a host name or an IP address "
                 "(no scheme, port, path or wildcard), e.g. collab.example.org"
             )
         if value not in out:

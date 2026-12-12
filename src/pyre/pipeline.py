@@ -53,10 +53,10 @@ def run(
     """
     endpoints = normalize_endpoints(allowed_egress)
     if mock and endpoints:
-        raise PyreError("Declared endpoints apply to a lab run; a recorded sample has its own.")
+        raise PyreError("Declared endpoints apply to a lab run. A recorded sample has its own.")
     live_pocs = sum((null_poc, sample is not None, user_poc is not None))
     if mock and live_pocs:
-        raise PyreError("A PoC runs in the lab; `--mock` replays recorded fixtures.")
+        raise PyreError("A PoC runs in the lab. `--mock` replays recorded fixtures.")
     if live_pocs > 1:
         raise PyreError("Choose one: the null PoC, a corpus sample or your own PoC.")
     if not mock and not live_pocs:

@@ -5,7 +5,7 @@
 <section class="hero">
   <div>
     <div class="eyebrow">{{ ui.icon("zap", "sm") }}Exploit PoC triage</div>
-    <h1>Does the PoC work — <span class="ember">and does it attack you?</span></h1>
+    <h1>Does the PoC work, <span class="ember">and does it attack you?</span></h1>
     <p class="lead">PYRE detonates a proof-of-concept once, in an isolated lab, and measures two things separately.
       <b>Works</b>: did it hit the vulnerable target? <b>Threat</b>: did it go after the machine that ran it?</p>
     <form class="search" action="/analyze" method="get" data-busy="Gathering CVE data…">
@@ -28,7 +28,7 @@
     <p class="prose">{{ lab_state.label }}.
       {% if lab_state.level == "off" %}Start the lab VM before detonating.
       {% elif lab_state.level == "unknown" %}Run a lab check to confirm the sensors work.
-      {% elif lab_state.level == "bad" %}Some checks fail; open the Lab page.
+      {% elif lab_state.level == "bad" %}Some checks fail. Open the Lab page.
       {% else %}Sensors, gateway and sinkhole passed the last check.{% endif %}</p>
     <div class="card-foot">
       {% if not lab_state.vm.running %}
@@ -56,7 +56,7 @@
       <li><span>Bring up the <b>vulnerable target</b> and a <b>researcher box</b> on an isolated network.</span></li>
       <li><span>Plant canaries on the target and fake credentials (honeytokens) on the researcher box.</span></li>
       <li><span>Run the PoC once. Tetragon, the gateway and pcap record <b>both sides</b>.</span></li>
-      <li><span>Two independent checks give <b>Works</b> and <b>Threat</b>; together they pick the verdict.</span></li>
+      <li><span>Two independent checks give <b>Works</b> and <b>Threat</b>, and together they pick the verdict.</span></li>
     </ol>
   </div>
 </section>
@@ -64,7 +64,7 @@
 <section class="card mt">
   <div class="card-head">
     <h2>{{ ui.icon("replay") }}Recorded samples</h2>
-    <span class="hint">Recorded telemetry, judged by the real checks — one for each verdict. No lab needed.</span>
+    <span class="hint">Recorded telemetry, judged by the real checks, one for each verdict. No lab needed.</span>
   </div>
   <div class="samples">
     {% for s in samples %}

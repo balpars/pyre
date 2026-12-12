@@ -113,7 +113,7 @@ def register(app: FastAPI, w: WebCtx) -> None:
             io.line("Each case is a fresh target, attacked with PYRE's verifier requests.")
             if stress:
                 io.line("Then the stress test: every variation that breaks your setup as uploaded")
-                io.line("is tried against your mitigation. One run each; this takes a while.")
+                io.line("is tried against your mitigation. One run each, so this takes a while.")
             res = lab.setup_lab(cve_id, spec, io.line)
             if not res.ok:
                 io.fail(lab_error(res))

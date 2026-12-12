@@ -58,7 +58,7 @@ def detonate(
         runner = MockRunner()
     else:
         raise NotReadyError(
-            "Live detonation (DockerRunner) runs in the lab (`pyre run --null-poc`, `--sample` or `--poc`); use `--mock` here."
+            "Live detonation (DockerRunner) runs in the lab (`pyre run --null-poc`, `--sample` or `--poc`). Use `--mock` here."
         )
     return runner.detonate(poc, target, run_id=run_id, sink=sink)
 

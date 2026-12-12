@@ -112,7 +112,7 @@ def load_index(fetcher: net.Fetcher) -> VulhubIndex:
     commit = net.get_json(fetcher, COMMIT_URL, source="github_api")["sha"]
     tree = net.get_json(fetcher, TREE_URL.format(sha=commit), source="github_api")
     if tree.get("truncated"):
-        raise net.FetchError("Vulhub tree came back truncated; the index would be incomplete")
+        raise net.FetchError("Vulhub tree came back truncated, so the index would be incomplete")
     return build_index(tree, commit)
 
 

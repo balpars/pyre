@@ -78,7 +78,7 @@ function followJob(box) {
         telemetry(obj.event);
         return true;
       case "poc_exited":
-        logLine(`PoC exited with code ${obj.exit_code}` + (obj.claim_tail ? ` — it said: ${obj.claim_tail}` : ""));
+        logLine(`PoC exited with code ${obj.exit_code}` + (obj.claim_tail ? `. It said: ${obj.claim_tail}` : ""));
         return true;
       case "verdict_ready": {
         setStage("verdict");

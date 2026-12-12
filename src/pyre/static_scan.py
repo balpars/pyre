@@ -371,7 +371,7 @@ def cross_check(report: StaticReport, verdict: VerdictReport) -> list[CrossNote]
                     text=(
                         "The code has hostile patterns that did not act in this run: dormant code, "
                         "a time bomb, an environment check, or code that targets something the lab "
-                        "did not offer. Do not take SAFE as proof; read the cited lines."
+                        "did not offer. Do not take SAFE as proof, read the cited lines."
                     ),
                     refs=_refs(hostile),
                 )

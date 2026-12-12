@@ -62,10 +62,10 @@ WHAT_IT_TAKES: dict[str, str] = {
     "build:multi_service": "bring up the target with its helper services (a database, a "
     "broker): fixed addresses and /etc/hosts names on the lab network",
     "build:needs_skipped_files": "the environment's Dockerfile copies, or its compose mounts, "
-    "files PYRE does not download (jars, scripts, archives); needs a reviewed way to fetch "
+    "files PYRE does not download (jars, scripts, archives). Needs a reviewed way to fetch "
     "build inputs",
     "build:refused": "the environment asks for privileges the lab refuses (privileged, host "
-    "mounts, capabilities); usually out of scope",
+    "mounts, capabilities), usually out of scope",
     "transport:attacker_server": "the attack makes the target fetch its payload from a server "
     "the attacker runs (a JNDI/LDAP referral server): PYRE must run that server in the lab",
     "transport:other_protocol": "send the attack over a non-HTTP protocol (raw TCP, RMI, T3, "
@@ -75,7 +75,7 @@ WHAT_IT_TAKES: dict[str, str] = {
     "SQL injection, auth bypass and data leaks show it leaving",
     "proof:victim_browser": "XSS, CSRF, open redirect run in a victim's browser, not on the "
     "server: a headless victim bot (a third role beside target and researcher box) logs in "
-    "with a canary session and visits the page; the canary leaving the bot (XSS) or a planted "
+    "with a canary session and visits the page. The canary leaving the bot (XSS) or a planted "
     "record changing under the bot's session (CSRF) is the proof. The Threat axis already "
     "applies to these PoCs",
     "proof:callback": "the target fetches an address PYRE names (SSRF): judge a target "
@@ -390,7 +390,7 @@ def to_markdown(report: Report) -> str:
         (
             f"Source: `{report.source}`, made {report.made_at:%Y-%m-%d} by `pyre coverage`. "
             "Classified from public data only (each environment's compose/Dockerfile and the NVD "
-            "CWE + description); a heuristic for planning, every row can be wrong."
+            "CWE + description). A heuristic for planning, every row can be wrong."
         ),
         "",
         "PYRE has: " + "; ".join(f"{a}: {', '.join(sorted(v))}" for a, v in BUILT.items()) + ".",
@@ -413,7 +413,7 @@ def to_markdown(report: Report) -> str:
         "",
         (
             "Ranked by how many CVEs the piece **alone** would make ready (other pieces built "
-            'already); "involved" counts every CVE that needs it.'
+            'already). "Involved" counts every CVE that needs it.'
         ),
         "",
         "| Piece | Alone | Involved | What it takes | Examples |",

@@ -27,7 +27,7 @@
       <pre class="console">limactl shell pyre-lab -- bash -lc 'cd ~/pyre &amp;&amp; sudo bash lab/bootstrap.sh'</pre></li>
     <li><b>Run lab check.</b> Every check should pass before the first detonation.</li>
   </ol>
-  {% if not template_found %}<p class="muted mt">The template ships with the source checkout; this installation doesn't include it.</p>{% endif %}
+  {% if not template_found %}<p class="muted mt">The template ships with the source checkout, and this installation doesn't include it.</p>{% endif %}
   {% endif %}
 </section>
 {% endif %}
@@ -88,7 +88,7 @@
 </section>
 
 <section class="card mt" id="targets">
-  <div class="card-head"><h2>{{ ui.icon("target") }}Targets left running</h2><span class="hint">Detonations clean up after themselves; these were brought up by hand.</span></div>
+  <div class="card-head"><h2>{{ ui.icon("target") }}Targets left running</h2><span class="hint">Detonations clean up after themselves. These were brought up by hand.</span></div>
   {% if targets_error %}
     <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>Could not reach the lab.</b><pre>{{ targets_error }}</pre></div></div>
   {% elif not st.vm.running %}

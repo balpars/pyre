@@ -49,7 +49,7 @@
 {% macro empty(icon_name, text) %}<div class="empty">{{ icon(icon_name) }}{{ text }}</div>{% endmacro %}
 
 {% macro locked(title, text) %}
-<div class="callout locked">{{ icon("lock") }}<div class="grow"><b>{{ title }}</b> — {{ text }}</div></div>
+<div class="callout locked">{{ icon("lock") }}<div class="grow"><b>{{ title }}</b>: {{ text }}</div></div>
 {% endmacro %}
 
 {% macro steps_rail(steps, cve) %}
@@ -107,7 +107,7 @@
 <div class="summary-line">
   {% if r.ok %}<span class="big ok">{{ passed }}/{{ r.checks|length }}</span><span class="ok">Lab ready for detonation</span>
   {% elif not r.lab %}<span class="big bad">✕</span><span class="bad">This machine is not the lab</span>
-  {% else %}<span class="big bad">{{ passed }}/{{ r.checks|length }}</span><span class="bad">Lab not ready — fix the failing checks</span>{% endif %}
+  {% else %}<span class="big bad">{{ passed }}/{{ r.checks|length }}</span><span class="bad">Lab not ready, fix the failing checks</span>{% endif %}
 </div>
 <div class="checks">
   {% for c in r.checks %}

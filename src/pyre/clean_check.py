@@ -353,7 +353,7 @@ def to_nuclei(check: CleanCheck) -> str:
             "      - type: word",
             "        part: body",
             "        words:",
-            f"          - {_yaml_str(m.word)}  # the marker; nuclei does not expand variables here",
+            f"          - {_yaml_str(m.word)}  # the marker (nuclei does not expand variables here)",
         ]
     return "\n".join(lines) + "\n"
 
@@ -372,7 +372,7 @@ def to_metasploit(check: CleanCheck) -> str:
     m = _need_matcher(check)
     num = check.cve_id.split("-", 1)[1]
     opts = [
-        f"OptString.new('{k.upper()}', [true, {_rb('lab default; ' + k)}, {_rb(v)}])"
+        f"OptString.new('{k.upper()}', [true, {_rb('lab default, ' + k)}, {_rb(v)}])"
         for k, v in check.variables.items()
     ]
     if m.word is not None:
@@ -486,7 +486,7 @@ def to_nasl(check: CleanCheck) -> str:
     return f"""# PYRE clean check: {check.cve_id} (detection only, no exploitation).
 # {_provenance(check)}
 # Self-contained: needs no include files, so it also runs under the standalone openvas-nasl.
-# The OID below is a local one; replace it before adding the script to a feed.
+# The OID below is a local one. Replace it before adding the script to a feed.
 
 if (description) {{
   script_oid("1.3.6.1.4.1.25623.1.0.99{oid_tail:07d}");

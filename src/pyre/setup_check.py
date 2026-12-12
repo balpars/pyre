@@ -138,7 +138,7 @@ class SetupReport(BaseModel):
             return "Nothing in the files could be compared with the advisory."
         if self.status == "mitigated":
             return (
-                "The version is in the advisory's affected range; your configuration has the "
+                "The version is in the advisory's affected range, and your configuration has the "
                 "CVE's mitigation. Read from your files, not tested in the lab."
             )
         return "Versions compared with the advisory's affected ranges. Not tested in the lab."
@@ -652,7 +652,7 @@ def check(
         pinned = [c for c in relevant if c.version is not None]
         if any(c.version is None for c in relevant):
             report.summary = (
-                "Pinned components are outside the affected ranges; some are not pinned."
+                "Pinned components are outside the affected ranges, some are not pinned."
             )
         else:
             report.status = "not_affected"

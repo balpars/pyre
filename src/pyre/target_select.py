@@ -258,12 +258,12 @@ def choose(
     own = ctx.ranges_for(product)
     if info.kind == "library":
         tc.reasons.append(
-            f"{product} is a library; the target is an application that ships it and must be "
+            f"{product} is a library. The target is an application that ships it and must be "
             "defined in the CVE catalog (catalog/targets/<cve>.yaml)."
         )
         return tc
     if not own:
-        tc.reasons.append(f"No affected version range for {product}; cannot choose a target.")
+        tc.reasons.append(f"No affected version range for {product}, so PYRE cannot choose a target.")
         return tc
     if info.kind == "recipe":
         return _choose_recipe(tc, ctx, info, own, tags, pin)
@@ -290,7 +290,7 @@ def choose(
     # ---- patched
     tc.patched = _patched(product, info, own, incomplete, vuln, tags, ctx)
     if tc.patched is None:
-        tc.reasons.append("No image found for a patched version; no patched comparison.")
+        tc.reasons.append("No image found for a patched version, so no patched comparison.")
 
     # ---- mitigation
     tc.mitigated = _mitigated(ctx, envs, vuln, tc)
@@ -332,7 +332,7 @@ def _choose_recipe(
     ]
     patched = _patched(tc.product, src, own, incomplete, vuln, tags, ctx)
     if patched is None:
-        tc.reasons.append("No patched release found; no patched comparison.")
+        tc.reasons.append("No patched release found, so no patched comparison.")
     else:
         tc.patched = _as_recipe(patched, info)
     if info.mitigated:
@@ -376,7 +376,7 @@ def _vulnerable_from_vulhub(
                     version=ver,
                     flavor=flavor,
                     source="vulhub",
-                    reason=f"Vulhub environment {env.path} uses {ver}; "
+                    reason=f"Vulhub environment {env.path} uses {ver}, "
                     f"in the affected range ({'; '.join(r.describe() for r in own)}).",
                 )
             tc.rejected.append(
@@ -488,7 +488,7 @@ def _mitigated(
         source="vulhub",
         reason=(
             "The CVE ties the vulnerability to a non-default configuration "
-            f'("{notes[0][:120]}"); Vulhub sets up that configuration in its Dockerfile. '
+            f'("{notes[0][:120]}"). Vulhub sets up that configuration in its Dockerfile. '
             "Mitigation target: same version, unmodified base image."
         ),
     )

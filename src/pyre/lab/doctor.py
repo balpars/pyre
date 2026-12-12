@@ -91,7 +91,7 @@ class _Ctx:
 def _kernel_btf(ctx: _Ctx) -> Outcome:
     if ctx.shell.file_size(Path("/sys/kernel/btf/vmlinux")):
         return CheckStatus.OK, "/sys/kernel/btf/vmlinux present"
-    return CheckStatus.FAIL, "no BTF; Tetragon cannot run"
+    return CheckStatus.FAIL, "no BTF, so Tetragon cannot run"
 
 
 COPY_FAIL_CVE = "CVE-2026-31431"
@@ -130,7 +130,7 @@ def _copy_fail_guard(ctx: _Ctx) -> Outcome:
     if fixed or (blocked and not loaded):
         return CheckStatus.OK, detail
     return CheckStatus.FAIL, (
-        f"{detail}; no sign of the {COPY_FAIL_CVE} fix and {COPY_FAIL_MODULE} can be loaded: "
+        f"{detail}. No sign of the {COPY_FAIL_CVE} fix and {COPY_FAIL_MODULE} can be loaded: "
         "containers could reach the bug (sudo lab/bootstrap.sh blocks the module)"
     )
 
@@ -140,7 +140,7 @@ def _docker_rootful(ctx: _Ctx) -> Outcome:
     if not ok:
         return CheckStatus.FAIL, f"cannot reach docker: {out[:200]}"
     if "rootless" in out:
-        return CheckStatus.FAIL, "rootless docker; the spec needs rootful (Tetragon mapping)"
+        return CheckStatus.FAIL, "rootless docker, but Tetragon's mapping needs rootful"
     return CheckStatus.OK, f"docker {out.split()[0]} rootful"
 
 
@@ -153,7 +153,7 @@ def _tetragon_running(ctx: _Ctx) -> Outcome:
     res = ctx.shell.run(["docker", "exec", "tetragon", "tetra", "tracingpolicy", "list"])
     if "pyre-connect" not in res.stdout:
         return CheckStatus.FAIL, "pyre-connect policy not loaded"
-    return CheckStatus.OK, f"{out.split()[1]}; pyre-connect loaded"
+    return CheckStatus.OK, f"{out.split()[1]}, pyre-connect loaded"
 
 
 def _tetragon_exec_mapping(ctx: _Ctx) -> Outcome:
@@ -185,7 +185,7 @@ def _br_netfilter(ctx: _Ctx) -> Outcome:
     if val is None:
         return CheckStatus.OK, "br_netfilter not loaded (pcap addresses are not rewritten)"
     if val.strip() == "1":
-        return CheckStatus.WARN, "bridge traffic goes through iptables; capture pcap on the veth"
+        return CheckStatus.WARN, "bridge traffic goes through iptables, capture pcap on the veth"
     return CheckStatus.OK, f"bridge-nf-call-iptables={val.strip()}"
 
 
