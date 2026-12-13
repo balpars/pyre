@@ -1,7 +1,7 @@
 # PYRE
 
-**Does this exploit PoC actually work, and is it attacking you while it runs? PYRE answers both in a single
-detonation.**
+**Does this exploit PoC really work, and is it attacking you while it runs? PYRE runs it once in a lab and
+answers both.**
 
 <p align="center">
   <a href="docs/media/pyre-demo.mp4"><img src="docs/media/pyre-demo.gif" width="880"
@@ -9,49 +9,52 @@ detonation.**
   <br><sub>One real run in the lab, start to finish, 46 seconds (the lab waits are sped up). <a href="docs/media/pyre-demo.mp4">MP4 version</a></sub>
 </p>
 
-A CVE drops, GitHub fills up with PoCs, most of them don't work, and some are booby-trapped. A fake exploit that
-steals your SSH keys is an old trick. The nastier kind really does exploit the target, so you trust it, and robs you
-at the same time. PYRE runs the PoC in an isolated lab, watches the target and your side separately, and gives one
-of four verdicts:
+A public PoC can print "VULNERABLE!" and never touch the target. Another can really exploit the target and quietly
+steal the SSH keys of whoever runs it. Static analysis can flag a suspicious line, but not whether the exploit works.
+So people still run it to find out.
+
+PYRE runs the PoC once in an isolated lab and checks both sides. On the target it looks for proof the bug fired, like
+a planted canary being read. On the box that runs the PoC, which is stocked with fake SSH keys and cloud credentials,
+it watches with eBPF, a packet capture and a sinkhole. The PoC's own "success" message is ignored. The two answers
+give one of four verdicts:
 
 |                | Threat − | Threat + |
 | -------------- | -------- | -------- |
-| **Works +**    | `LEGIT`  | `TROJANIZED` ⚠️ |
+| **Works +**    | `LEGIT`  | `TROJANIZED` |
 | **Works −**    | `INERT`  | `MALICIOUS` |
 
-## What sets it apart
+LEGIT works and is harmless. INERT does nothing. MALICIOUS attacks you and never touches the target. TROJANIZED works
+and attacks you.
 
-1. **It tells you whether a working exploit is out there.** Before any PoC is judged, PYRE builds the vulnerable
-   target, the first patched release and a mitigated configuration, and proves the bug with its own harmless
-   request (vulnerable hit, patched and mitigated missed). When a PoC fails, it really failed. It didn't just hit
-   a broken lab.
-2. **It catches PoCs that work and backdoor you.** Works and Threat are measured separately in the same run, so a
-   PoC that pops the target and steals your credentials lands in `TROJANIZED` instead of averaging out to "looks
-   fine". Sandboxes that give one malware score, and reproduction tools that only ask "does it work?", both miss this
-   case.
-3. **It turns a trojanized PoC into a clean scanner check.** From the request that reached the target, and nothing
-   from the PoC's code, PYRE builds a detection-only nuclei template, Metasploit auxiliary module and OpenVAS NASL
-   check. Each exported file is run with its own tool in the lab against the vulnerable, patched and mitigated
-   targets before you get it. The backdoor stays behind, the detection comes with you.
-4. **It sees attacks the kernel blocks.** eBPF policies (Tetragon) also hook the seccomp decision and the open
-   call before its path lookup, so a refused container escape or a `docker.sock` open still shows up as an attempt. A fake internet
-   answers every DNS name and terminates TLS, so exfiltration that thinks it's encrypted gets read. Stolen tokens
-   are found even inside base64, hex, gzip or DNS labels.
-5. **It hunts for vulnerable builds the advisory missed.** A version sweep attacks every release around the
-   advisory's range, and a mitigation stress test mutates the request against fixed builds and your own config.
-   Benchmarked on a known case: on CVE-2021-41773 both flag 2.4.50, the incomplete fix that became CVE-2021-42013.
-6. **Bring your own PoC.** Drop files or a zip into the browser, watch the run live, and get the verdict with its
-   evidence: syscalls, connections, file access, pcap.
-7. **One-click CTF labs.** A working run becomes a challenge: the verified target with a random flag, the clean
-   check as the intended solution, a writeup and hints. PYRE proves the solution works on the vulnerable machine
-   and fails on the patched one before it hands the package over.
-8. **Is my own setup affected?** Upload your Dockerfile, compose file, lockfiles or server config. PYRE answers
-   affected, mitigated or not affected, and can confirm it in the lab on a copy of your setup.
-9. **LLMs that can't flip the verdict.** A static ruleset points to the lines behind each finding, and an optional
-   LLM panel (local models by default) adds notes that must cite real events or source lines. Neither can change
-   the verdict, because a hostile PoC can try prompt injection too.
-10. **No code per CVE.** A CVE is catalog data. Every run is saved and can be judged again with newer checks, with
-    a timeline of what changed.
+## What PYRE does
+
+1. It proves the bug before it judges any PoC. PYRE builds the vulnerable, patched and mitigated versions of the
+   real service and sends its own harmless request to all three. The vulnerable one has to be hit and the other two
+   missed, so a PoC that fails really failed.
+2. It checks the target and your side separately, in the same run. A PoC that works and also steals your
+   credentials ends up TROJANIZED. A tool that gives one malware score, or one that only asks whether the exploit
+   works, misses that case.
+3. It builds a clean scanner check from a working PoC, even a trojanized one. PYRE takes the request the lab saw
+   reach the target, not the PoC's code, and exports it as a nuclei template, a Metasploit auxiliary module and an
+   OpenVAS NASL check. Each file is run with its own tool against the three targets before you get it.
+4. It records attempts the kernel blocks. The eBPF policies (Tetragon) hook the seccomp decision and the file open
+   before its path lookup, so a refused container escape or a `docker.sock` open still counts as an attempt. The fake
+   internet answers every DNS name and terminates TLS, and stolen tokens are found inside base64, hex, gzip or DNS
+   labels too.
+5. It looks for builds the advisory missed. A version sweep attacks every release around the advisory's range, and a
+   mitigation stress test tries encoded and rewritten versions of the request against fixed builds and your own
+   config. Tested on a known case: on CVE-2021-41773 both flag 2.4.50, the incomplete fix that became CVE-2021-42013.
+6. It runs your own PoC. Upload its files or a zip in the browser, watch the run live, and get the verdict with its
+   evidence: syscalls, connections, file access and the pcap.
+7. It turns a verified target into a CTF challenge: a fresh machine with a random flag, the clean check as the
+   solve, a writeup and hints. PYRE proves the solve works on the vulnerable build and fails on the patched one.
+8. It checks whether your own setup is affected. Upload a Dockerfile, compose file, lockfiles or server config. The
+   first answer comes from the advisory, and a lab run can confirm it on a copy of your setup.
+9. It reads the PoC's code, but the code never decides. YAML rules point to the lines behind each finding, and an
+   optional LLM panel (local models by default) adds notes that have to cite a real event or line. Neither can
+   change the verdict, because a hostile PoC can try prompt injection too.
+10. It needs no code per CVE. A CVE is a catalog entry. Every run is saved and can be judged again with newer checks,
+    with a timeline of what changed.
 
 The full design is in [`docs/DESIGN.md`](docs/DESIGN.md).
 
@@ -100,7 +103,8 @@ only look at container processes, so the host's own noise stays out.
 
 All traffic that leaves the lab network goes to PYRE's gateway, which answers instead of the internet:
 
-- fake DNS that answers every name, so a PoC that needs to resolve its C2 server keeps going and shows its hand
+- fake DNS that answers every name, so a PoC that needs to resolve its C2 server keeps going and shows where it
+  connects
 - a sinkhole that accepts any TCP connection and records what was sent
 - TLS termination with a self-signed certificate: a PoC that doesn't verify certificates sends its data in clear
   text where PYRE can read it, and one that does verify still leaves its SNI behind
@@ -140,7 +144,7 @@ A MALICIOUS or INERT PoC has no working request, so it gets no check.
 
 ## More on the same lab
 
-Once PYRE can build a target and prove it vulnerable, other questions get cheap to answer.
+Once PYRE can build a target and prove it vulnerable, the same lab answers other questions too.
 
 - **Version sweep.** Build every release around the advisory's range and attack each one with the verifier and the
   request variants in the CVE's catalog entry. It looks for versions the advisory missed: a "fixed" release that is
@@ -158,7 +162,7 @@ Once PYRE can build a target and prove it vulnerable, other questions get cheap 
 - **CTF lab.** One click turns a working run into a challenge: the verified target with a random flag, the clean
   check as the intended solution, a writeup and hints. PYRE proves the solution works on the vulnerable machine and
   fails on the patched one before it hands the package over.
-- **Static view.** Rules scan the PoC's source and point to the lines behind each Threat finding. They also flag
+- **Code scan.** Rules scan the PoC's source and point to the lines behind each Threat finding. They also flag
   hostile code the run didn't trigger (a time bomb, an environment check) and behavior the code doesn't show
   (decoded or downloaded at run time).
 - **LLM judge panel and code review (optional).** Local models by default, cloud models only with your consent. They
@@ -171,7 +175,8 @@ Once PYRE can build a target and prove it vulnerable, other questions get cheap 
 
 ## What it covers today
 
-PYRE handles web CVEs that run in containers. The lab is a Lima VM (on an Apple Silicon Mac or x86_64 Linux) or an
+PYRE handles network services that fit in containers, web first. Kernel and desktop CVEs are not covered yet. Both
+are planned, starting with the Linux kernel bug Copy Fail (CVE-2026-31431). The lab is a Lima VM (on an Apple Silicon Mac or x86_64 Linux) or an
 Ubuntu x86_64 host you run yourself. The web UI runs on your machine and talks to the lab over ssh.
 
 All four verdicts have been reproduced live with PYRE's own labeled samples (in `corpus/`) on these CVEs:
