@@ -1161,9 +1161,20 @@ function followJob(box) {
     const idx = STAGES.indexOf(name);
     if (idx < 0) return;
     stageIndex = Math.max(stageIndex, idx);
-    if (name === "detonate" && !detonated && live()) {
-      detonated = true;
-      detonate();
+    if (name === "detonate" && !detonated && !finishedAtLoad) {
+      const blast = () => {
+        detonated = true;
+        detonate();
+      };
+      if (live()) blast();
+      else {
+        // A cached target can reach this stage right as the page loads. Play the blast if the run
+        // is still detonating once the replayed history has settled (finished stages arrive together).
+        const at = STAGES.indexOf("detonate");
+        setTimeout(() => {
+          if (!detonated && stageIndex === at) blast();
+        }, Math.max(0, 850 - (Date.now() - loadedAt)));
+      }
     }
     box.querySelectorAll("[data-stage]").forEach((node) => {
       const i = STAGES.indexOf(node.dataset.stage);
