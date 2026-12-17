@@ -19,9 +19,10 @@ import platform
 import re
 import shlex
 import subprocess
+import tempfile
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Protocol
@@ -31,6 +32,7 @@ from ..endpoints import normalize_endpoints
 from ..errors import InputError
 from ..user_poc import UserPoc
 from .labconn import LIMA_VM, LabConnection, LabSettings, lima_connection
+from .labimage import LabImage, lab_image, lima_template, template_arch
 
 LAB_VM = LIMA_VM
 REPO_ROOT = Path(__file__).resolve().parents[3]  # when installed from the source tree: repo root
@@ -480,8 +482,10 @@ class LabVm:
         cache_s: float = 5.0,
         host: HostSupport | None = None,
         settings: LabSettings | None = None,
+        env: Mapping[str, str] | None = None,
     ) -> None:
         self.name = name
+        self.env = env
         self.runner = runner
         self.repo_root = repo_root
         self.cache_s = cache_s
@@ -532,7 +536,12 @@ class LabVm:
             return [*conn.ssh(), conn.host, BOOTSTRAP]
         return ["limactl", "shell", self.name, "--", "bash", "-lc", BOOTSTRAP]
 
-    def _install_steps(self) -> list[Step]:
+    def _install_steps(self, prebuilt: bool = False) -> list[Step]:
+        install = (
+            "Check the lab software (already in the prebuilt image)"
+            if prebuilt
+            else "Install Docker, Tetragon and the lab images (a few minutes)"
+        )
         return [
             Step(
                 "Copy PYRE into the lab",
@@ -540,7 +549,7 @@ class LabVm:
                 900,
             ),
             Step(
-                "Install Docker, Tetragon and the lab images (a few minutes)",
+                install,
                 self.bootstrap_argv(),
                 3600,
             ),
@@ -592,18 +601,42 @@ class LabVm:
         if st.status == "unknown":
             return CommandResult(1, "", f"Could not read the VM's state: {st.detail}")
         steps: list[Step] = []
+        written: Path | None = None
+        image: LabImage | None = None
         if st.status == "missing":
             template = str(self.repo_root / str(self.host.template))
+            title = "Create the VM (downloads Ubuntu 24.04 the first time)"
+            image = self.image()
+            if image:
+                fd, name = tempfile.mkstemp(prefix="pyre-lab-", suffix=".yaml")
+                with open(fd, "w", encoding="utf-8") as f:
+                    f.write(lima_template(Path(template).read_text(encoding="utf-8"), image))
+                written = Path(name)
+                template = name
+                title = (
+                    f"Create the VM from the prebuilt lab image ({image.size_text}, "
+                    "downloaded the first time only)"
+                )
             steps.append(
                 Step(
-                    "Create the VM (downloads Ubuntu 24.04 the first time)",
-                    ["limactl", "create", "--tty=false", "--name", self.name, template],
-                    1800,
+                    title, ["limactl", "create", "--tty=false", "--name", self.name, template], 1800
                 )
             )
         if not st.running:
             steps.append(Step("Start the VM", ["limactl", "start", "--tty=false", self.name], 900))
-        return self._run_steps([*steps, *self._install_steps()], on_line)
+        try:
+            return self._run_steps([*steps, *self._install_steps(image is not None)], on_line)
+        finally:
+            if written:
+                written.unlink(missing_ok=True)
+
+    def image(self) -> LabImage | None:
+        """The prebuilt lab image Create lab would use here, if any (`labimage`)."""
+        if self.conn.remote or not self.template_found:
+            return None
+        text = (self.repo_root / str(self.host.template)).read_text(encoding="utf-8")
+        arch = template_arch(text)
+        return lab_image(self.repo_root, arch, self.env) if arch else None
 
     def install(self, on_line: OnLine | None = None) -> CommandResult:
         """Copy PYRE into a lab that is up and install the lab software (Lima VM or your host)."""

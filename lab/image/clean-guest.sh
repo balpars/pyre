@@ -22,13 +22,9 @@ docker builder prune -af >/dev/null
 docker image prune -f >/dev/null
 systemctl stop docker docker.socket containerd 2>/dev/null
 
-log "lab state and logs"
+log "lab state and caches"
 rm -f /etc/pyre-lab
 rm -rf /var/lib/pyre /var/log/pyre/tetragon/* /tmp/* /var/tmp/*
-journalctl --rotate >/dev/null 2>&1
-journalctl --vacuum-time=1s >/dev/null 2>&1
-find /var/log -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -delete
-find /var/log -type f -exec truncate -s 0 {} +
 apt-get clean
 rm -rf /var/lib/apt/lists/* /root/.cache /root/.bash_history /root/.lesshst
 
@@ -42,6 +38,19 @@ log "cloud-init, machine identity, ssh host keys"
 cloud-init clean --logs --seed --machine-id --configs all >/dev/null 2>&1 \
   || { cloud-init clean --logs --seed >/dev/null 2>&1; truncate -s 0 /etc/machine-id; }
 rm -f /var/lib/dbus/machine-id /etc/ssh/ssh_host_*
+echo pyre-lab >/etc/hostname
+for f in passwd shadow group gshadow subuid subgid; do  # the "-" backups still list the build user
+  [[ -e "/etc/$f" ]] && cp -p "/etc/$f" "/etc/$f-"
+done
+
+# Logs last, so the cleanup's own lines (and the build VM's name) go too.
+log "logs"
+systemctl stop rsyslog syslog.socket 2>/dev/null
+journalctl --rotate >/dev/null 2>&1
+journalctl --vacuum-time=1s >/dev/null 2>&1
+rm -rf /var/log/journal/*/*
+find /var/log -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -delete
+find /var/log -type f -exec truncate -s 0 {} +
 
 log "trim and power off"
 sync

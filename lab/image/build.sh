@@ -33,7 +33,8 @@ sh_in() { limactl shell --workdir / "$NAME" -- "$@"; }
 
 log "Fresh build VM ($NAME, from $TEMPLATE, 24 GiB disk; the lab grows it on first boot)"
 limactl delete --force "$NAME" >/dev/null 2>&1 || true
-limactl create --tty=false --name "$NAME" --set '.disk = "24GiB"' "$TEMPLATE"
+# A neutral user: nothing of the person who builds the image (name, home) lands on its disk.
+limactl create --tty=false --name "$NAME" --set '.disk = "24GiB" | .user.name = "pyrebuild"' "$TEMPLATE"
 limactl start --tty=false "$NAME"
 
 log "Copy the committed tree ($COMMIT)"
@@ -46,7 +47,7 @@ log "Python wheelhouse (/opt/pyre/wheels) for an offline code sync"
 sh_in bash -c 'set -e
 python3 -m venv /tmp/wv
 /tmp/wv/bin/pip install -q --upgrade pip
-/tmp/wv/bin/pip wheel -q -w /tmp/wheels "/tmp/pyre-src[dev]" hatchling
+/tmp/wv/bin/pip wheel -q -w /tmp/wheels "/tmp/pyre-src[dev]" hatchling editables
 rm -f /tmp/wheels/pyre-*.whl
 sudo install -d -m 0755 /opt/pyre
 sudo rm -rf /opt/pyre/wheels && sudo mv /tmp/wheels /opt/pyre/wheels
@@ -66,6 +67,28 @@ done
 
 log "Convert to a compressed qcow2: $OUT/$FILE"
 qemu-img convert -p -O qcow2 -c -o compression_type=zstd "$HOME/.lima/$NAME/disk" "$OUT/$FILE"
+log "Check the image holds nothing of this machine or its user"
+# The patterns stay on this machine: they are only searched for, never written anywhere.
+RAW="$OUT/.scan.raw"
+qemu-img convert -O raw "$OUT/$FILE" "$RAW"
+PATTERNS=("/home/$USER" "$USER.linux" "$USER.guest" "/Users/$USER" "$(hostname -s)")
+EMAIL=$(git config user.email || true); [[ -n "$EMAIL" ]] && PATTERNS+=("$EMAIL")
+for pub in "$HOME"/.lima/_config/user.pub "$HOME"/.ssh/*.pub; do
+  [[ -f "$pub" ]] && PATTERNS+=("$(cut -d' ' -f2 "$pub" | cut -c1-40)")
+done
+FOUND=0
+for pat in "${PATTERNS[@]}"; do
+  [[ ${#pat} -ge 6 ]] || continue
+  if LC_ALL=C grep -a -q -F -- "$pat" "$RAW"; then echo "found on the image: a ${#pat}-character pattern (${pat:0:4}...)"; FOUND=1; fi
+done
+rm -f "$RAW"
+if [[ $FOUND -ne 0 ]]; then
+  rm -f "$OUT/$FILE"
+  echo "build.sh: the image still holds data of this machine; not keeping it" >&2
+  limactl delete --force "$NAME" >/dev/null
+  exit 1
+fi
+echo "nothing found"
 ( cd "$OUT" && shasum -a 256 "$FILE" > "$FILE.sha256" )
 SIZE=$(stat -f %z "$OUT/$FILE" 2>/dev/null || stat -c %s "$OUT/$FILE")
 limactl delete --force "$NAME" >/dev/null

@@ -1,0 +1,12 @@
+# Prebuilt lab images, one per lab architecture (lab/image/README.md). Create lab and Reset lab use
+# the entry for this machine and fall back to the stock Ubuntu image when it cannot be downloaded.
+# PYRE_LAB_IMAGE=<path or URL> overrides this list (for example a copy on the laptop, for a reset
+# with no network); PYRE_LAB_IMAGE=off creates the lab from the stock image.
+#
+# An entry, as printed by lab/image/build.sh:
+#   arm64:
+#     url: https://github.com/balpars/pyre/releases/download/<tag>/pyre-lab-arm64-<date>.qcow2
+#     sha256: <64 hex>
+#     size: <bytes>
+#     commit: <the commit it was built from>
+images: {}

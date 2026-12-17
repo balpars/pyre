@@ -15,8 +15,10 @@ import shlex
 import tarfile
 from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
@@ -947,6 +949,44 @@ def test_reset_lab_deletes_and_creates_again(fake: FakeLab, runs_dir: Path, tmp_
         assert steps[:4] == [
             ["limactl", "delete"], ["limactl", "create"], ["limactl", "start"], ["bash", str(tmp_path / "lab/sync.sh")],
         ]
+
+
+def test_create_lab_from_the_prebuilt_image(fake: FakeLab, runs_dir: Path, tmp_path: Path) -> None:
+    """With an image listed for this architecture, the VM starts from it and the stock image is the
+    fallback; the bootstrap step only checks what the image already has."""
+    _source_tree(tmp_path)
+    (tmp_path / "lab/lima/pyre-lab-linux.yaml").write_text(
+        "images:\n  - location: https://cloud-images.example/ubuntu-amd64.img\n    arch: x86_64\n"
+    )
+    (tmp_path / "lab/image").mkdir()
+    (tmp_path / "lab/image/images.yaml").write_text(
+        "images:\n  amd64:\n    url: https://example.test/pyre-lab-amd64.qcow2\n"
+        f"    sha256: {'a' * 64}\n    size: 2600000000\n"
+    )
+    seen: list[str] = []
+
+    class Recording(FakeLimactl):
+        def __call__(self, argv: Sequence[str], **kw: Any) -> CommandResult:
+            if list(argv[:2]) == ["limactl", "create"]:
+                seen.append(Path(argv[-1]).read_text())
+            return super().__call__(argv, **kw)
+
+    limactl = Recording("missing")
+    with TestClient(create_app(fake, runs_dir=runs_dir, vm=_linux_vm(limactl, tmp_path)), base_url=BASE) as c:
+        c.get("/lab")
+        job = _wait(c, _post(c, "/lab/create"))
+        assert job.status == "done", job.error
+    created = next(a for a in limactl.calls if a[:2] == ["limactl", "create"])
+    assert not Path(created[-1]).exists()  # the written template is removed afterwards
+    images = yaml.safe_load(seen[0])["images"]
+    assert images[0] == {
+        "location": "https://example.test/pyre-lab-amd64.qcow2",
+        "arch": "x86_64",
+        "digest": "sha256:" + "a" * 64,
+    }
+    assert images[1]["location"] == "https://cloud-images.example/ubuntu-amd64.img"  # the fallback
+    assert any("prebuilt lab image (2.6 GB" in line for line in job.lines)
+    assert any("Check the lab software" in line for line in job.lines)
 
 
 def test_no_lima_shows_how_to_install_it(fake: FakeLab, runs_dir: Path, tmp_path: Path) -> None:
