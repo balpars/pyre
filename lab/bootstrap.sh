@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # PYRE lab bootstrap — Ubuntu 24.04 (shared by VirtualBox pyre-lab and Lima).
 # As root, idempotent. Usage: sudo lab/bootstrap.sh [repo-root]
+# Steps that are already done are skipped (packages installed, images present and built from the
+# same sources), so on the prebuilt lab image (lab/image/) it finishes in seconds and needs no network.
 set -euo pipefail
 
 REPO="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
@@ -13,6 +15,22 @@ PREPULL_IMAGES=(
 )
 
 log() { printf '[bootstrap] %s\n' "$*"; }
+
+# An image is fetched or built only when it is missing; a built image carries the hash of its
+# build directory, so a changed Dockerfile is rebuilt.
+have_image() { docker image inspect "$1" >/dev/null 2>&1; }
+pull_once() {  # image [platform]
+  if have_image "$1"; then log "  $1: present"; return; fi
+  docker pull -q ${2:+--platform "$2"} "$1" >/dev/null
+}
+build_once() {  # tag dir [platform]
+  local hash
+  hash=$(cd "$2" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+  if [[ "$(docker image inspect -f '{{ index .Config.Labels "pyre.src" }}' "$1" 2>/dev/null)" == "$hash" ]]; then
+    log "  $1: up to date"; return
+  fi
+  docker build -q ${3:+--platform "$3"} --label "pyre.src=$hash" -t "$1" "$2" >/dev/null
+}
 
 [[ $EUID -eq 0 ]] || { echo "root required: sudo $0" >&2; exit 1; }
 . /etc/os-release
@@ -27,10 +45,15 @@ host=$(hostname)
 created=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 EOF
 
-log "packages"
+PACKAGES=(ca-certificates curl gnupg tcpdump iproute2 jq python3-venv python3-pip)
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg tcpdump iproute2 jq python3-venv python3-pip >/dev/null
+if dpkg -s "${PACKAGES[@]}" >/dev/null 2>&1; then
+  log "packages: already installed"
+else
+  log "packages"
+  apt-get update -qq
+  apt-get install -y -qq "${PACKAGES[@]}" >/dev/null
+fi
 
 if ! command -v docker >/dev/null; then
   log "docker-ce (official repo)"
@@ -65,7 +88,7 @@ cp "$REPO"/lab/tetragon/policies/*.yaml "$POLICY_DIR"/
 # Events without a container id (host processes: dockerd, runc, iptables, udev) were ~72% of the
 # export after the policy filters and are never used: normalize maps events by container only.
 log "Tetragon ($TETRAGON_IMAGE)"
-docker pull -q "$TETRAGON_IMAGE" >/dev/null
+pull_once "$TETRAGON_IMAGE"
 docker rm -f tetragon >/dev/null 2>&1 || true
 docker run -d --name tetragon --restart unless-stopped \
   --pid=host --cgroupns=host --privileged \
@@ -79,12 +102,12 @@ docker run -d --name tetragon --restart unless-stopped \
   --export-denylist '{"container_id":["^$"]}' >/dev/null
 
 log "gateway image (pyre/gateway:dev)"
-docker build -q -t pyre/gateway:dev "$REPO"/lab/images/gateway >/dev/null
+build_once pyre/gateway:dev "$REPO"/lab/images/gateway
 
 log "researcher box image (pyre/researcher:dev, amd64)"
-docker build -q --platform linux/amd64 -t pyre/researcher:dev "$REPO"/lab/images/researcher >/dev/null
+build_once pyre/researcher:dev "$REPO"/lab/images/researcher linux/amd64
 
 log "pre-pulled images (amd64: researcher box and target have the same digest on every machine)"
-for img in "${PREPULL_IMAGES[@]}"; do docker pull -q --platform linux/amd64 "$img" >/dev/null; done
+for img in "${PREPULL_IMAGES[@]}"; do pull_once "$img" linux/amd64; done
 
 log "done: $(docker --version)"

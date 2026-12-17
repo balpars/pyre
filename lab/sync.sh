@@ -41,7 +41,13 @@ if [ ! -x .venv/bin/pip ]; then
     python3 -m venv .venv
   fi
 fi
-.venv/bin/pip install -q -e ".[dev]"
+# The prebuilt lab image carries the Python packages (lab/image/): no network needed. If they no
+# longer match pyproject.toml, install from PyPI as usual.
+if [ -d /opt/pyre/wheels ] && .venv/bin/pip install -q --no-index --find-links /opt/pyre/wheels -e ".[dev]" 2>/dev/null; then
+  echo "python packages from the lab image"
+else
+  .venv/bin/pip install -q -e ".[dev]"
+fi
 echo "synced: $(hostname):~/pyre"'
 
 # Deleted but not yet committed files stay in the list; only files that exist go to tar.
