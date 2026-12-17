@@ -29,7 +29,9 @@ build_once() {  # tag dir [platform]
   if [[ "$(docker image inspect -f '{{ index .Config.Labels "pyre.src" }}' "$1" 2>/dev/null)" == "$hash" ]]; then
     log "  $1: up to date"; return
   fi
-  docker build -q ${3:+--platform "$3"} --label "pyre.src=$hash" -t "$1" "$2" >/dev/null
+  # One retry: a package mirror that drops a download fails the whole build (apt exit code 4).
+  docker build -q ${3:+--platform "$3"} --label "pyre.src=$hash" -t "$1" "$2" >/dev/null \
+    || { log "  $1: build failed, trying once more"; docker build -q ${3:+--platform "$3"} --label "pyre.src=$hash" -t "$1" "$2" >/dev/null; }
 }
 
 [[ $EUID -eq 0 ]] || { echo "root required: sudo $0" >&2; exit 1; }
