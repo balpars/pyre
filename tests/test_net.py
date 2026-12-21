@@ -171,3 +171,17 @@ def test_an_answer_of_the_source_is_never_replaced_by_an_old_copy(
     monkeypatch.setattr(net.urllib.request, "urlopen", gone)
     with pytest.raises(net.FetchNotFound):
         f.get_text(url, source="osv")
+
+
+def test_an_error_inside_an_answer_does_not_mean_the_network_is_down(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    f = net.HttpFetcher(cache_dir=tmp_path, sleep=lambda _s: None)
+    monkeypatch.setattr(f, "_post", lambda *_a: '{"result": "error"}')
+
+    def check(_text: str) -> None:
+        raise net.FetchError("vulners: refused")
+
+    with pytest.raises(net.FetchError, match="refused"):
+        f.post_json("https://x/a", {}, source="vulners", check=check)
+    assert net._silent_until == {}

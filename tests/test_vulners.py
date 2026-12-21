@@ -225,3 +225,13 @@ def test_the_key_never_follows_a_redirect(server: type[_Handler], tmp_path: Path
     with pytest.raises(net.FetchError):
         vulners.search(CVE, f, KEY)
     assert server.seen == [("POST /search", KEY)]
+
+
+def test_a_broken_key_in_the_environment_is_not_called_connected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("VULNERS_API_KEY", "not a key!")
+    monkeypatch.setattr(vulners, "key_file", lambda: tmp_path / "key")
+    assert vulners.key_source() is None and vulners.load_key() is None
+    vulners.save_key(KEY)
+    assert vulners.key_source() == "file" and vulners.load_key() == KEY

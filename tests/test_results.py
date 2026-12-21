@@ -22,7 +22,7 @@ from test_web import (  # noqa: F401 (fixtures)
 )
 
 from pyre.corpus import load_samples
-from pyre.models import Verdict
+from pyre.models import ThreatOutcome, Verdict
 from pyre.runstore import RunStore
 from pyre.web.views import NULL_POC_REF, result_rows
 
@@ -185,3 +185,50 @@ def test_several_tries_and_a_trojan_that_was_quiet_the_last_time(
     [row] = [r for r in result_rows([calm, loud], load_samples("CVE-2021-41773")) if r.run]
     assert (row.runs, row.hits, row.hostile, row.hides) == (2, 2, 1, True)
     assert "hostile in 1 of 2 runs" in client.get(URL).text
+
+
+def test_a_poc_that_was_hostile_once_is_shown_by_that_run(runs_dir: Path) -> None:  # noqa: F811
+    hostile = RunStore(runs_dir).load_record(_corpus_run(runs_dir, "trojanized"))
+    rep = hostile.verdict_report
+    safe = rep.threat_result.model_copy(update={"outcome": ThreatOutcome.SAFE})
+    clean = hostile.model_copy(
+        update={
+            "run_id": "newer",
+            "verdict_report": rep.model_copy(
+                update={"verdict": Verdict.LEGIT, "threat_result": safe}
+            ),
+        }
+    )
+    [row] = [r for r in result_rows([clean, hostile], load_samples("CVE-2021-41773")) if r.run]
+    assert row.run is hostile and row.hides and (row.hostile, row.runs) == (1, 2)
+
+
+def test_lab_jobs_take_turns(fake: FakeLab, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    import threading
+
+    from pyre.web.labclient import CommandResult, Lab
+
+    lab = Lab(fake)
+    inside, release, told = threading.Event(), threading.Event(), threading.Event()
+    order: list[str] = []
+
+    def run(args: list[str], **_kw: object) -> CommandResult:
+        order.append(args[0])
+        if args[0] == "run":
+            inside.set()
+            assert release.wait(5)
+            order.append("run done")
+        return CommandResult(0, "", "")
+
+    monkeypatch.setattr(fake, "run", run)
+    first = threading.Thread(target=lab.detonate, args=("CVE-2021-41773",))
+    first.start()
+    assert inside.wait(5)
+    second = threading.Thread(target=lab.doctor, args=(lambda _line: told.set(),))
+    second.start()
+    assert told.wait(5)
+    lab.target_ls()  # a question does not wait
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert order == ["run", "target", "run done", "doctor"]

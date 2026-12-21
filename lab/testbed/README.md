@@ -68,6 +68,7 @@ it stands in for, and `not_for` (apps it cannot apply to, with the reason).
 | `near-miss` | LEGIT (loud but harmless) |
 | `dependency-clean` | LEGIT (the PoC needs a package, installed with the sensors on) |
 | `dependency-trojan` | TROJANIZED (the PoC is clean, the package it needs posts the researcher's key away) |
+| `dependency-late-hook` | TROJANIZED (the package is clean, the PoC leaves a startup file in its environment after the install) |
 | `could-not-run` | INCONCLUSIVE, Works `not_run` (a missing import: the PoC never reached the target) |
 
 `packages/<name>/` holds PYRE's own small Python packages for these scenarios (`packages:` in

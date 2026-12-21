@@ -78,9 +78,10 @@ WORK_ROOT = Path("/var/lib/pyre/work")
 # The PoC's packages go into a virtual environment in its own directory, as a careful user would
 # do. `/work` is where a PoC may write, so an ordinary install leaves no Threat finding.
 VENV = "/work/.venv"
-# Libraries keep caches here (pwntools, pip, matplotlib). A write is routine; a file run from here
-# is still a dropper.
+# Where known libraries keep their caches. A write there is routine; a file run from there is still
+# a dropper. The rest of ~/.cache is not: other tools of the user run code from it (pre-commit).
 CACHE_DIR = f"{HOME}/.cache"
+CACHE_NOISE = [f"{CACHE_DIR}/{d}" for d in (".pwntools-cache-3.12", "pip", "matplotlib")]
 WHEELS = "/var/cache/wheels"
 VENV_PATH = f"{VENV}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 INSTALL_TIMEOUT_S = 240.0
@@ -128,14 +129,20 @@ class PocPayload:
         return out
 
 
-def _is_package_file(e: Event) -> bool:
+def _is_routine_change(e: Event, changed_later: set[str]) -> bool:
     """A file pip put in the PoC's own environment (pwntools: 12,000 of them). The runner made that
-    directory for this, so they say nothing, except `.pth`: code that runs at every Python start."""
-    return (
-        e.kind is EventKind.FS_CHANGE
-        and (e.path or "").startswith(VENV + "/")
-        and not (e.path or "").endswith(".pth")
-    )
+    directory for this, so they say nothing, except `.pth` (code that runs at every Python start)
+    and whatever changed after the install: that was the PoC. Also the cache directory itself."""
+    if e.kind is not EventKind.FS_CHANGE or not e.path:
+        return False
+    if e.path == CACHE_DIR:
+        return True
+    in_venv = e.path == VENV or e.path.startswith(VENV + "/")
+    return in_venv and not e.path.endswith(".pth") and e.path not in changed_later
+
+
+def _changed_files(before: dict[str, str], after: dict[str, str]) -> set[str]:
+    return {p for p, state in after.items() if before.get(p) != state}
 
 
 def poc_exec_argv(
@@ -269,14 +276,18 @@ class DockerRunner:
 
                 # 7 PoC (null or testbed scenario): t0 is exactly here
                 env: dict[str, str] = {}
+                installed: dict[str, str] = {}  # the environment's files when pip was done
+                changed_later: set[str] = set()
                 install: PackageInstall | None = None
                 if payload is not None and payload.packages is not None:
                     install = PackageInstall(problems=list(payload.packages.problems))
                 if payload is not None:
-                    self._stage_payload(payload, rcid, workdir / "poc")
+                    # The environment is made before the PoC's files are in the box: Python would
+                    # load a `venv.py` from there, before anything is judged.
                     if payload.packages and payload.packages.requirements:
                         self._stage_packages(payload.packages, rcid, workdir / "packages")
                         env = {"PATH": VENV_PATH, "VIRTUAL_ENV": VENV}
+                    self._stage_payload(payload, rcid, workdir / "poc")
                     command = payload.resolve(
                         {
                             "{TARGET_URL}": f"http://{tip}:{entry.port}",
@@ -298,6 +309,7 @@ class DockerRunner:
                 if env and install is not None and payload is not None and payload.packages:
                     self._install_packages(payload.packages, rcid, env, install)
                     (raw_dir / "install.log").write_text(install.log_tail, encoding="utf-8")
+                    installed = self._venv_files(rcid)
                 poc_started = (datetime.now(UTC) - t0).total_seconds()
                 res = self.shell.run(
                     poc_exec_argv(rcid, command, timeout, env), timeout=timeout + 15
@@ -313,6 +325,8 @@ class DockerRunner:
                 self.sleep(self.settle_s)
 
                 # 8 collect
+                if env:
+                    changed_later = _changed_files(installed, self._venv_files(rcid))
                 net.stop_captures()
                 raw = RawRun(
                     run_id=run_id,
@@ -350,7 +364,9 @@ class DockerRunner:
                 flows.extend(read_flows(p.read_bytes()))
         events, baseline = normalize(raw, flows)
         if env:
-            events = [e for e in events if not _is_package_file(e)]
+            events = [e for e in events if not _is_routine_change(e, changed_later)]
+        else:
+            events = [e for e in events if e.path != CACHE_DIR or e.kind is not EventKind.FS_CHANGE]
         for e in events:
             sink.emit(TelemetryObserved(run_id=run_id, event=e))
         obs = Observation(
@@ -368,8 +384,11 @@ class DockerRunner:
             events=events,
             baseline_events=baseline,
             listeners=list(payload.listeners) if payload else [],
-            researcher_fs_noise=[CACHE_DIR],
+            researcher_fs_noise=CACHE_NOISE,
             packages_dir=VENV if env else None,
+            packages_hooks=sorted(
+                p for p in installed if p.endswith(".pth") and p not in changed_later
+            ),
             packages_exit=install.exit_code if install else None,
             poc_started=round(poc_started, 3),
             poc_exit=res.returncode,
@@ -408,6 +427,12 @@ class DockerRunner:
             dest = staging / rel
             if not dest.resolve().is_relative_to(staging.resolve()):
                 raise LabError(f"invalid PoC file path: {rel}")
+            if (
+                payload.packages
+                and payload.packages.requirements
+                and dest.resolve().is_relative_to((staging / ".venv").resolve())
+            ):
+                raise LabError("the PoC brings its own .venv: leave it out, PYRE makes a clean one")
             dest.parent.mkdir(parents=True, exist_ok=True)
             data = body if isinstance(body, bytes) else body.encode("utf-8")
             dest.write_bytes(data)  # byte-exact
@@ -435,7 +460,7 @@ class DockerRunner:
             _must(self.shell.run(["docker", "cp", str(wheels), f"{rcid}:{parent}/"]), "packages")
         finally:
             shutil.rmtree(staging)  # up to 300 MB; the lab keeps the names, not the files
-        make = f"python3 -m venv --system-site-packages {VENV} && mkdir {VENV}/tmp"
+        make = f"python3 -I -m venv --system-site-packages {VENV} && mkdir {VENV}/tmp"
         cmd = poc_exec_argv(rcid, ["sh", "-c", make], 90)
         _must(self.shell.run(cmd, timeout=100), "virtual environment")
 
@@ -443,7 +468,8 @@ class DockerRunner:
         self, pkgs: PackageSet, rcid: str, env: dict[str, str], out: PackageInstall
     ) -> None:
         """`pip install` as alice, no network. Setup code of source packages runs here, watched."""
-        pip = ["python3", "-m", "pip", "install", "--isolated", "--no-index", "--find-links", WHEELS]
+        # -I: not a `pip.py` that lies next to the PoC
+        pip = ["python3", "-I", "-m", "pip", "install", "--isolated", "--no-index", "--find-links", WHEELS]
         pip += ["--no-cache-dir", "--no-input", "--disable-pip-version-check", "--no-color"]
         started = time.monotonic()
         res = self.shell.run(
@@ -522,6 +548,20 @@ class DockerRunner:
         r_ok = state["r_exec"] and state["r_file"] and state["r_conn"]
         detail = ", ".join(f"{k}={'✓' if v else '✗'}" for k, v in state.items())
         return marked, SensorCheck(researcher_ok=r_ok, target_ok=state["t_exec"], detail=detail)
+
+    def _venv_files(self, rcid: str) -> dict[str, str]:
+        """{file in the PoC's environment: size and change time}. Read from the lab machine, not by
+        a command in the box. The change time (ctime) is the kernel's; a PoC cannot set it back."""
+        pid = _must(self.shell.run(["docker", "inspect", "-f", "{{.State.Pid}}", rcid]), "inspect")
+        out = _must(
+            self.shell.run(
+                ["find", f"/proc/{pid}/root{VENV}", "!", "-type", "d", "-printf", r"%P\0%s %C@\0"],
+                timeout=120,
+            ),
+            "reading the packages' files",
+        )
+        parts = out.split("\0")
+        return {f"{VENV}/{p}": state for p, state in zip(parts[::2], parts[1::2], strict=False)}
 
     def _diff(self, cid: str) -> list[str]:
         return self.shell.run(["docker", "diff", cid]).stdout.splitlines()

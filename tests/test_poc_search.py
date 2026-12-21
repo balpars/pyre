@@ -136,3 +136,12 @@ def test_fetch_is_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PYRE_ALLOW_POC_FETCH", raising=False)
     with pytest.raises(quarantine.QuarantineError, match="disabled"):
         quarantine.require_fetch_allowed()
+
+
+def test_a_list_from_an_old_saved_copy_says_so() -> None:
+    from datetime import UTC, datetime
+
+    fetcher = net.RecordedFetcher(REC)
+    fetcher.saved_from = datetime(2026, 1, 2, tzinfo=UTC)  # type: ignore[attr-defined]
+    [note] = poc_search.search("CVE-2021-41773", fetcher).notes
+    assert "did not answer" in note and "2026-01-02" in note

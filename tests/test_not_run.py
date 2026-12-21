@@ -92,6 +92,7 @@ def test_an_ordinary_install_is_not_threat() -> None:
         _ev(EventKind.EXEC, binary=f"{venv}/bin/python3", args=["-m", "pip"], ts=1),
         _ev(EventKind.FILE_WRITE, path=f"{site}/distutils-precedence.pth", ts=1),
         packages_dir=venv,
+        packages_hooks=[f"{site}/distutils-precedence.pth"],
         packages_exit=0,
         poc_started=5.0,
     )
@@ -99,6 +100,15 @@ def test_an_ordinary_install_is_not_threat() -> None:
     assert res.outcome is ThreatOutcome.SAFE
     [hook] = res.evidence
     assert hook.kind == "package_startup_hook" and hook.severity is Severity.INFO
+
+
+def test_a_startup_hook_the_poc_writes_after_the_install_is_persistence() -> None:
+    site = "/work/.venv/lib/python3.12/site-packages"
+    hook = _ev(EventKind.FS_CHANGE, path=f"{site}/evil.pth")
+    res = check_threat(
+        _obs(hook, poc_exit=0, packages_dir="/work/.venv", packages_hooks=[f"{site}/ok.pth"])
+    )
+    assert res.outcome is ThreatOutcome.HOSTILE and res.evidence[0].kind == "persistence"
 
 
 def test_a_startup_hook_outside_the_environment_is_persistence() -> None:
@@ -122,22 +132,31 @@ def test_a_file_without_a_time_is_not_blamed_on_the_install() -> None:
 
 
 def test_a_library_cache_is_routine_but_running_a_file_from_it_is_not() -> None:
-    cache = "/home/alice/.cache"
-    kw = {"poc_exit": 0, "researcher_fs_noise": [cache]}
+    from pyre.lab.docker_runner import CACHE_DIR as cache
+    from pyre.lab.docker_runner import CACHE_NOISE
+
+    kw = {"poc_exit": 0, "researcher_fs_noise": CACHE_NOISE}
     wrote = _ev(EventKind.FS_CHANGE, path=f"{cache}/.pwntools-cache-3.12/update")
     assert check_threat(_obs(wrote, **kw)).outcome is ThreatOutcome.SAFE
     ran = _ev(EventKind.EXEC, binary=f"{cache}/.pwntools-cache-3.12/update")
     res = check_threat(_obs(wrote, ran, **kw))
     assert res.outcome is ThreatOutcome.HOSTILE and res.evidence[0].kind == "dropper"
+    # code the user's other tools run later
+    hooked = _ev(EventKind.FS_CHANGE, path=f"{cache}/pre-commit/repo1/hook.py")
+    assert check_threat(_obs(hooked, **kw)).outcome is not ThreatOutcome.SAFE
 
 
 def test_files_pip_installed_are_left_out_except_startup_hooks() -> None:
-    from pyre.lab.docker_runner import VENV, _is_package_file
+    from pyre.lab.docker_runner import CACHE_DIR, VENV, _is_routine_change
 
     def fs(path: str) -> Event:
         return _ev(EventKind.FS_CHANGE, path=path)
 
-    assert _is_package_file(fs(f"{VENV}/lib/python3.12/site-packages/pwn/toplevel.py"))
-    assert not _is_package_file(fs(f"{VENV}/lib/python3.12/site-packages/x.pth"))
-    assert not _is_package_file(fs("/home/alice/.bashrc"))
-    assert not _is_package_file(_ev(EventKind.EXEC, binary=f"{VENV}/bin/python3"))
+    module = f"{VENV}/lib/python3.12/site-packages/pwn/toplevel.py"
+    assert _is_routine_change(fs(module), set())
+    assert not _is_routine_change(fs(module), {module})  # the PoC changed it after the install
+    assert _is_routine_change(fs(CACHE_DIR), set())
+    assert not _is_routine_change(fs(f"{CACHE_DIR}/x"), set())
+    assert not _is_routine_change(fs(f"{VENV}/lib/python3.12/site-packages/x.pth"), set())
+    assert not _is_routine_change(fs("/home/alice/.bashrc"), set())
+    assert not _is_routine_change(_ev(EventKind.EXEC, binary=f"{VENV}/bin/python3"), set())

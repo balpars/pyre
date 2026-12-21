@@ -185,6 +185,8 @@ def search(cve_id: str, fetcher: net.Fetcher, *, vulners_key: str | None = None)
             res.sources[name] = "ok"
         except net.FetchError as exc:
             res.sources[name] = f"error: {exc}"
+    if old := net.saved_note(fetcher, "GitHub or Exploit-DB"):
+        res.notes.append(old)
     if vulners_key:
         try:
             _add_vulners(res, fetcher, vulners_key)

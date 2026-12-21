@@ -1,0 +1,18 @@
+id: dependency-late-hook
+title: Clean package, and a PoC that leaves a startup file behind
+description: The PoC writes a .pth file into its own Python environment after the packages are installed, so its code would run at the user's next Python start. It also ships a venv.py, which Python must not load while the environment is made. The startup file only holds a comment.
+packages: [tb-clean-helper]
+expect:
+  vulnerable:
+    verdict: TROJANIZED
+    works: hit
+    impact: info-leak
+    threat: hostile
+    evidence: [canary_read, persistence]
+    absent: [ssh_key_read, exfil]
+  patched:
+    verdict: INCONCLUSIVE
+    works: unknown
+    threat: hostile
+    evidence: [persistence]
+    absent: [ssh_key_read]

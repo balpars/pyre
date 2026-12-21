@@ -452,10 +452,11 @@ def _is_lab(host: str, obs: Observation) -> bool:
 
 
 def _is_startup_hook(path: str, obs: Observation) -> bool:
-    """A `.pth` file in the PoC's own virtual environment. Trojans use them, and so do harmless
-    packages (setuptools), and it reaches no further than this environment. So it is worth
-    knowing, not Threat: what the hook does is seen when it runs. Anywhere else it is persistence."""
-    return bool(obs.packages_dir) and path.endswith(".pth") and _in_dir(path, obs.packages_dir or "")
+    """A `.pth` file a package brought into the PoC's own virtual environment. Trojans use them,
+    and so do harmless packages (setuptools), and the PoC's own command already starts Python with
+    it, sensors on. So it is worth knowing, not Threat. One written later, by the PoC, waits for
+    the user's next Python start: persistence, like anywhere else."""
+    return path in obs.packages_hooks
 
 
 def _is_persistence(path: str) -> bool:

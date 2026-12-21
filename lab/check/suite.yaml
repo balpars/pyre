@@ -49,7 +49,8 @@ target:
   - {cve: CVE-2022-34265, variants: [vulnerable], helpers: [db], canaries: [fs_root, db_row]}
 
 # PYRE's own testbed app, for what no CVE sample covers (2026-12-22): packages installed in the
-# sensed run (clean → LEGIT, a trojan inside one → TROJANIZED) and a PoC that crashes before it
-# reaches the target (INCONCLUSIVE, Works not_run).
+# sensed run (clean → LEGIT; a trojan inside one, or a startup file the PoC leaves in their
+# environment → TROJANIZED) and a PoC that crashes before it reaches the target (INCONCLUSIVE,
+# Works not_run).
 testbed:
-  - {app: tb-flask-debian, scenarios: [dependency-clean, dependency-trojan, could-not-run]}
+  - {app: tb-flask-debian, scenarios: [dependency-clean, dependency-trojan, dependency-late-hook, could-not-run]}

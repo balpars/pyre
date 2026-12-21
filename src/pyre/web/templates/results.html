@@ -6,7 +6,7 @@
   <div>
     <div class="eyebrow"><a href="/cve/{{ cve }}">{{ cve }}</a> / Results</div>
     <h1>PoCs side by side</h1>
-    <div class="sub">One row per PoC, from its latest run. Works and Threat are measured separately in the same detonation.</div>
+    <div class="sub">One row per PoC, from its latest run. A PoC that attacked its runner even once is shown by that run. Works and Threat are measured separately in the same detonation.</div>
   </div>
   <div class="actions"><a class="btn btn-ghost" href="/cve/{{ cve }}">{{ ui.icon("back", "sm") }}{{ cve }}</a></div>
 </div>
@@ -30,7 +30,7 @@
         {% if v %}
         <td><span class="outcome works o-{{ v.exploit_result.outcome.value }}">{{ v.exploit_result.outcome.value|replace("_", " ")|upper }}</span></td>
         <td><span class="outcome o-{{ v.threat_result.outcome.value }}">{{ v.threat_result.outcome.value|upper }}</span></td>
-        <td>{{ ui.verdict_badge(v.verdict) }}{% if r.hides %}<div class="mt-s"><span class="chip bad" title="The latest run looks clean, but this PoC attacked its runner before">hostile in {{ r.hostile }} of {{ r.runs }} runs</span></div>{% endif %}</td>
+        <td>{{ ui.verdict_badge(v.verdict) }}{% if r.hides %}<div class="mt-s"><span class="chip bad" title="This PoC attacked its runner in some runs and looked clean in others">hostile in {{ r.hostile }} of {{ r.runs }} runs</span></div>{% endif %}</td>
         <td class="full because">{% for axis, e in r.because %}<div><span class="axis-tag axis-{{ axis }}">{{ axis }}</span> {{ e.detail }}</div>{% endfor %}</td>
         <td class="nowrap" title="{{ r.run.created_at|when }}">{{ r.runs }}{% if r.runs > 1 %}<div class="sub">worked {{ r.hits }} of {{ r.runs }}</div><div class="sub">hostile {{ r.hostile }} of {{ r.runs }}</div>{% endif %}<div class="sub">{{ r.run.created_at|ago }}</div></td>
         {% else %}

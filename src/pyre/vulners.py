@@ -82,15 +82,19 @@ def key_file() -> Path:
 
 def key_source() -> Literal["env", "file"] | None:
     """Where the key comes from, without giving the key; None = not connected."""
-    if os.environ.get("VULNERS_API_KEY", "").strip():
+    if _env_key():
         return "env"
     return "file" if load_key() else None
 
 
-def load_key() -> str | None:
+def _env_key() -> str | None:
     env = os.environ.get("VULNERS_API_KEY", "").strip()
+    return env if _KEY.fullmatch(env) else None
+
+
+def load_key() -> str | None:
     try:
-        key = env or key_file().read_text(encoding="utf-8").strip()
+        key = _env_key() or key_file().read_text(encoding="utf-8").strip()
     except OSError:
         return None
     return key if _KEY.fullmatch(key) else None

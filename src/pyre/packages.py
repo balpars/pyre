@@ -19,6 +19,7 @@ Only pypi.org and files.pythonhosted.org are contacted. A requirement that point
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import lzma
@@ -31,7 +32,7 @@ import zipfile
 import zlib
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 from urllib.parse import quote, urlsplit
 
@@ -46,7 +47,7 @@ from packaging.utils import (
     parse_sdist_filename,
     parse_wheel_filename,
 )
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 
 from . import net
 from .errors import InputError
@@ -56,6 +57,8 @@ MAX_PACKAGES = 120  # with everything those need
 MAX_FILE_BYTES = 80 * 1024 * 1024
 MAX_TOTAL_BYTES = 300 * 1024 * 1024
 MAX_UNPACKED_BYTES = 1024 * 1024 * 1024  # of a source package, while its metadata is read
+MAX_READ_BYTES = 64 * 1024 * 1024  # of that, what is kept in memory: headers and metadata files
+MAX_REQUIREMENT_CHARS = 1000
 _ROUNDS = 8
 _AT_ONCE = 8  # requests to PyPI in parallel
 _FILE_HOST = "files.pythonhosted.org"
@@ -156,12 +159,22 @@ class Index(Protocol):
 def parse_requirement(line: str) -> Requirement:
     """One requirement by name; InputError for anything that is not a PyPI package."""
     try:
-        req = Requirement(line)
+        req = _requirement(line)
     except InvalidRequirement as exc:
         raise InputError(f"not a package requirement: {line[:80]!r}") from exc
     if req.url:
         raise InputError(f"{req.name}: comes from an address, not from PyPI, so it is left out")
     return req
+
+
+def _requirement(line: str) -> Requirement:
+    """`Requirement`, for text that may be made to break it (thousands of brackets or digits)."""
+    if len(line) > MAX_REQUIREMENT_CHARS:
+        raise InvalidRequirement("too long")
+    try:
+        return Requirement(line)
+    except (RecursionError, ValueError) as exc:
+        raise InvalidRequirement(str(exc)) from exc
 
 
 def read_requirements(files: dict[str, bytes]) -> tuple[list[str], list[str]]:
@@ -327,7 +340,7 @@ class _Resolver:
         for text, files in (project.get("releases") or {}).items():
             try:
                 version = Version(text)
-            except InvalidVersion:
+            except ValueError:
                 continue
             best = _best_file(files or [])
             if best is not None:
@@ -381,7 +394,7 @@ def _applies(req: Requirement, extra: str) -> bool:
         if extra and req.marker.evaluate({**_ENVIRONMENT, "extra": ""}):
             return False  # needed with or without the extra: already followed
         return req.marker.evaluate(env)
-    except (InvalidMarker, KeyError):
+    except (InvalidMarker, KeyError, ValueError, RecursionError):
         return False
 
 
@@ -389,7 +402,7 @@ def _requirements(lines: list[Any]) -> list[Requirement]:
     out = []
     for line in lines:
         try:
-            out.append(Requirement(str(line)))
+            out.append(_requirement(str(line)))
         except InvalidRequirement:
             continue
     return out
@@ -464,6 +477,29 @@ _BAD_ARCHIVE = (
 )
 
 
+class _Capped(io.BufferedIOBase):
+    """An unpacked archive that hands out only so many bytes. tarfile keeps a whole header in memory
+    before it says how long it is, and 600 KB can unpack to a header of 600 MB."""
+
+    def __init__(self, inner: gzip.GzipFile) -> None:
+        self._inner = inner
+        self._left = MAX_READ_BYTES
+
+    def read(self, size: int | None = -1, /) -> bytes:
+        if size is None or size < 0 or size > self._left:
+            raise tarfile.ReadError("more to read than a package's metadata needs")
+        self._left -= size
+        return self._inner.read(size)
+
+    def seek(self, offset: int, whence: int = 0, /) -> int:
+        if whence != 0 or offset > MAX_UNPACKED_BYTES + tarfile.RECORDSIZE:
+            raise tarfile.ReadError("unpacks to more than a package may")
+        return self._inner.seek(offset)
+
+    def tell(self) -> int:
+        return self._inner.tell()
+
+
 def _sdist_texts(filename: str, data: bytes) -> dict[str, str]:
     """PKG-INFO and pyproject.toml from the top directory, requires.txt from the .egg-info."""
 
@@ -484,7 +520,10 @@ def _sdist_texts(filename: str, data: bytes) -> dict[str, str]:
                     if (key := wanted(info.filename)) and info.file_size <= limit:
                         out.setdefault(key, zf.read(info).decode(errors="replace"))
         else:
-            with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tf:
+            with (
+                gzip.GzipFile(fileobj=io.BytesIO(data)) as gz,
+                tarfile.open(fileobj=_Capped(gz), mode="r:") as tf,
+            ):
                 for m in tf:
                     if m.offset_data + m.size > MAX_UNPACKED_BYTES:
                         break  # a small file that unpacks to something huge: read no further
@@ -549,9 +588,11 @@ def collect(
 
     with ThreadPoolExecutor(_AT_ONCE) as pool:
         files = list(pool.map(fetch, chosen.items()))
-    asked = {canonicalize_name(parse_requirement(r).name): r for r in requirements}
+    asked = [(r, parse_requirement(r)) for r in requirements]
     return PackageSet(
-        requirements=tuple(r for n, r in asked.items() if n in picks),
+        requirements=tuple(
+            r for r, q in asked if canonicalize_name(q.name) in picks and _applies(q, "")
+        ),
         files=tuple(files),
         problems=(*(problems or []), *resolver.problems),
     )
@@ -565,7 +606,9 @@ def for_poc(
     wanted = list(dict.fromkeys([*found, *extra]))
     if not wanted:
         return PackageSet((), (), tuple(problems)) if problems else None
-    return collect(wanted, PyPI(fetcher), problems=problems)
+    found_set = collect(wanted, PyPI(fetcher), problems=problems)
+    old = net.saved_note(fetcher, "PyPI")
+    return replace(found_set, problems=(*found_set.problems, old)) if old else found_set
 
 
 def pack_source(name: str, version: str, files: dict[str, str]) -> PackageFile:

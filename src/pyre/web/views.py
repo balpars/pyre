@@ -344,9 +344,14 @@ def sorted_evidence(report: VerdictReport) -> list[tuple[str, Evidence]]:
     return sorted(items, key=lambda x: SEVERITY_ORDER.get(x[1].severity or Severity.INFO, 9))
 
 
+def _is_hostile(run: RunRecord) -> bool:
+    return run.verdict_report.threat_result.outcome is ThreatOutcome.HOSTILE
+
+
 @dataclass
 class ResultRow:
-    """One PoC in a CVE's results table: its latest run, or a sample that has not run yet."""
+    """One PoC in a CVE's results table, or a sample that has not run yet. `run` is the run that
+    speaks for it: the latest one, or the latest hostile one if it ever attacked its runner."""
 
     name: str
     title: str = ""
@@ -367,14 +372,12 @@ class ResultRow:
     @property
     def hostile(self) -> int:
         """Runs in which the PoC attacked its runner (a trojan can wait, or act now and then)."""
-        threat = [r.verdict_report.threat_result.outcome for r in self.all_runs]
-        return threat.count(ThreatOutcome.HOSTILE)
+        return sum(map(_is_hostile, self.all_runs))
 
     @property
     def hides(self) -> bool:
-        """The latest run looks clean, an earlier one did not."""
-        latest = self.run.verdict_report.threat_result.outcome if self.run else None
-        return self.hostile > 0 and latest is not ThreatOutcome.HOSTILE
+        """It attacked its runner in some runs and looked clean in others."""
+        return 0 < self.hostile < self.runs
 
     @property
     def because(self) -> list[tuple[str, Evidence]]:
@@ -396,7 +399,8 @@ def result_rows(records: list[RunRecord], samples: list[CorpusSample]) -> list[R
             by_ref.setdefault(r.poc.ref, []).append(r)
 
     def row(name: str, runs: list[RunRecord], **kw: Any) -> ResultRow:
-        return ResultRow(name, run=runs[0] if runs else None, all_runs=runs, **kw)
+        hostile = (r for r in runs if _is_hostile(r))
+        return ResultRow(name, run=next(hostile, runs[0] if runs else None), all_runs=runs, **kw)
 
     rows = [row(s.id, by_ref.pop(s.ref, []), title=s.title, sample_id=s.id) for s in samples]
     for ref, runs in by_ref.items():

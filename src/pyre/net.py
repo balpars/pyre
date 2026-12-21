@@ -60,6 +60,10 @@ class FetchNotFound(FetchError):
     """Source returned 404 (e.g. a CVE that is not in OSV)."""
 
 
+class NoConnection(FetchError):
+    """The source could not be reached at all (as opposed to an answer that is an error)."""
+
+
 class Fetcher(Protocol):
     def get_text(self, url: str, *, source: str, headers: dict[str, str] | None = None) -> str: ...
 
@@ -171,9 +175,9 @@ class HttpFetcher:
         try:
             body = load()
         except FetchError as exc:
-            if exc.status is None:  # no connection at all: likely the same for every source
+            if isinstance(exc, NoConnection):  # likely the same for every source
                 _silent_until[_ANY] = time.monotonic() + _SILENT_S
-            elif exc.status < 500:
+            elif exc.status is None or exc.status < 500:
                 raise
             if old is None:
                 raise
@@ -259,8 +263,16 @@ class HttpFetcher:
                 if attempt < retries:
                     self.sleep(2.0 * 2**attempt)
                     continue
-                raise FetchError(f"{source}: connection error: {exc} ({url})") from exc
+                raise NoConnection(f"{source}: connection error: {exc} ({url})") from exc
         raise AssertionError("unreachable")  # pragma: no cover
+
+
+def saved_note(fetcher: Fetcher, what: str) -> str | None:
+    """A sentence for the user when a source did not answer and an older saved copy was used."""
+    when = getattr(fetcher, "saved_from", None)
+    if when is None:
+        return None
+    return f"{what} did not answer, so this uses PYRE's own copy from {when:%Y-%m-%d %H:%M} UTC."
 
 
 def _read_cache(path: Path) -> tuple[datetime, str] | None:

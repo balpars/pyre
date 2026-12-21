@@ -130,6 +130,8 @@ class Observation(BaseModel):
     researcher_fs_noise: list[str] = Field(default_factory=list)  # e.g. ~/.cache, ~/.m2
     # The PoC's packages are installed first, with the sensors on; then its command runs.
     packages_dir: str | None = None  # the virtual environment they went into
+    # Startup files (.pth) that were there when the install ended and did not change after it.
+    packages_hooks: list[str] = Field(default_factory=list)
     packages_exit: int | None = None  # exit code of the install; None = nothing to install
     poc_started: float = 0.0  # when the PoC's own command started (s); before that: the install
     # Exit status of the PoC's process as the runner saw it (124: stopped at the time limit). A

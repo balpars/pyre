@@ -266,13 +266,33 @@ class Lab:
 
     def __init__(self, client: LabClient) -> None:
         self.client = client
+        self._turn = threading.Lock()
+
+    def _job(
+        self,
+        args: Sequence[str],
+        *,
+        timeout: float,
+        on_line: OnLine | None = None,
+        stdin_text: str | None = None,
+    ) -> CommandResult:
+        """A command that starts containers. Two at once would show up in each other's network
+        and process checks, so they take turns."""
+        if not self._turn.acquire(blocking=False):
+            if on_line:
+                on_line("Another lab job is running. This one starts when it is done.")
+            self._turn.acquire()
+        try:
+            return self.client.run(args, timeout=timeout, on_line=on_line, stdin_text=stdin_text)
+        finally:
+            self._turn.release()
 
     def doctor(self, on_line: OnLine | None = None) -> CommandResult:
-        return self.client.run(["doctor", "--json"], timeout=600, on_line=on_line)
+        return self._job(["doctor", "--json"], timeout=600, on_line=on_line)
 
     def target_up(self, cve: str, variant: str, on_line: OnLine | None = None) -> CommandResult:
         args = ["target", "up", check_cve(cve), "--variant", check_variant(variant), "--keep"]
-        return self.client.run([*args, "--json"], timeout=1800, on_line=on_line)
+        return self._job([*args, "--json"], timeout=1800, on_line=on_line)
 
     def target_ls(self) -> CommandResult:
         return self.client.run(["target", "ls", "--json"], timeout=60)
@@ -313,23 +333,23 @@ class Lab:
         for endpoint in normalize_endpoints(allowed_egress):
             args += ["--allow-egress", endpoint]
         stdin = user_poc.model_dump_json() if user_poc is not None else None
-        return self.client.run(args, timeout=1800, on_line=on_line, stdin_text=stdin)
+        return self._job(args, timeout=1800, on_line=on_line, stdin_text=stdin)
 
     def clean_check(self, run_id: str, on_line: OnLine | None = None) -> CommandResult:
         """Build the clean check for a lab run (replays on fresh targets). stdout: CleanCheck JSON."""
         args = ["clean-check", check_run_id(run_id), "--tools", "--json"]
-        return self.client.run(args, timeout=3600, on_line=on_line)
+        return self._job(args, timeout=3600, on_line=on_line)
 
     def ctf_build(self, run_id: str, on_line: OnLine | None = None) -> CommandResult:
         """Build a CTF challenge from a working run and prove its solve. stdout: Challenge JSON."""
-        return self.client.run(
+        return self._job(
             ["ctf", "build", check_run_id(run_id), "--json"], timeout=3600, on_line=on_line
         )
 
     def ctf_up(self, challenge_id: str, port: int, on_line: OnLine | None = None) -> CommandResult:
         """Start a challenge machine on the lab's 127.0.0.1:<port>. stdout: Machine JSON."""
         args = ["ctf", "up", check_challenge_id(challenge_id), "--port", str(check_port(port))]
-        return self.client.run([*args, "--json"], timeout=1800, on_line=on_line)
+        return self._job([*args, "--json"], timeout=1800, on_line=on_line)
 
     def ctf_down(self, challenge_id: str, on_line: OnLine | None = None) -> CommandResult:
         args = ["ctf", "down", check_challenge_id(challenge_id)]
@@ -342,7 +362,7 @@ class Lab:
         """Testbed level A. stdout: a JSON list of BringUpReport; stderr: one line per check."""
         args = ["testbed", "check", check_testbed_id(app)]
         args += ["--variant", check_testbed_variant(variant), "--json"]
-        return self.client.run(args, timeout=3600, on_line=on_line)
+        return self._job(args, timeout=3600, on_line=on_line)
 
     def testbed_run(
         self, app: str, scenario: str, variant: str, on_line: OnLine | None = None
@@ -350,18 +370,18 @@ class Lab:
         """Testbed level B. stdout: a JSON list of ScenarioReport; stderr: one line per run."""
         args = ["testbed", "run", check_testbed_id(app), check_testbed_id(scenario)]
         args += ["--variant", check_testbed_variant(variant), "--json"]
-        return self.client.run(args, timeout=4 * 3600, on_line=on_line)
+        return self._job(args, timeout=4 * 3600, on_line=on_line)
 
     def setup_lab(self, cve: str, spec_json: str, on_line: OnLine | None = None) -> CommandResult:
         """Setup check level 2. The user's files go on stdin (never on the command line or to
         disk on this side). stdout: SetupLabResult JSON; stderr: one line per step."""
         args = ["setup-lab", check_cve(cve), "--stdin", "--json"]
         # the stress test runs a few dozen detonations
-        return self.client.run(args, timeout=4 * 3600, on_line=on_line, stdin_text=spec_json)
+        return self._job(args, timeout=4 * 3600, on_line=on_line, stdin_text=spec_json)
 
     def sweep(self, cve: str, on_line: OnLine | None = None) -> CommandResult:
         """Version sweep. stdout: SweepResult JSON; stderr: one line per version and request."""
-        return self.client.run(
+        return self._job(
             ["sweep", check_cve(cve), "--json"], timeout=6 * 3600, on_line=on_line
         )
 

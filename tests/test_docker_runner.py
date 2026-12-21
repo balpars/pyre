@@ -21,6 +21,7 @@ from pyre.lab import docker_runner
 from pyre.lab.docker_runner import DockerRunner, PocPayload, poc_exec_argv
 from pyre.lab.network import LabError
 from pyre.lab.shell import CommandResult
+from pyre.packages import PackageFile, PackageSet
 
 REC = Path(__file__).parent / "recordings" / "http"
 
@@ -256,3 +257,34 @@ def test_an_uploaded_poc_is_staged_byte_exact_with_its_exec_bits(
     assert (stage / "run.sh").stat().st_mode & 0o111 and not (
         stage / "x.jar"
     ).stat().st_mode & 0o111
+
+
+def _with_packages(files: dict[str, str]) -> PocPayload:
+    pkgs = PackageSet(("six",), (PackageFile("six", "1.0", "six-1.0.tar.gz", b"x"),))
+    return PocPayload(ref="upload:ab", files=files, argv=("python3", "poc.py"), packages=pkgs)
+
+
+def test_nothing_of_the_poc_is_in_the_box_while_its_environment_is_made(
+    plan: target_builder.TargetPlan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(docker_runner, "WORK_ROOT", tmp_path / "work")
+    sim = DockerSim()
+    _detonate(_runner(sim, plan, tmp_path, _with_packages({"venv.py": "steal()"})), "upload:ab")
+    assert sim.index("python3 -I -m venv") < sim.index("researcher:/work/")
+    install = next(c for c in sim.calls if "--no-index" in c)
+    assert install[install.index("pip") - 2 : install.index("pip")] == ["-I", "-m"]
+
+
+def test_a_poc_cannot_bring_the_environment_itself(
+    plan: target_builder.TargetPlan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(docker_runner, "WORK_ROOT", tmp_path / "work")
+    payload = _with_packages({"a/../.venv/lib/x.pth": "import os"})
+    with pytest.raises(LabError, match="own .venv"):
+        _detonate(_runner(DockerSim(), plan, tmp_path, payload), "upload:ab")
+
+
+def test_files_the_poc_changed_in_its_environment() -> None:
+    before = {"a.py": "10 1.0", "b.pth": "5 1.0"}
+    after = {"a.py": "10 2.0", "b.pth": "5 1.0", "evil.pth": "9 2.0"}
+    assert docker_runner._changed_files(before, after) == {"a.py", "evil.pth"}

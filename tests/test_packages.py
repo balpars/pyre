@@ -252,3 +252,38 @@ def test_source_packages_count_against_the_total_while_choosing(
     monkeypatch.setattr(packages, "MAX_TOTAL_BYTES", 150)
     with pytest.raises(InputError, match="limit"):
         packages.collect(["one", "two"], index)
+
+
+def test_a_huge_archive_header_is_not_read_into_memory() -> None:
+    import tracemalloc
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.PAX_FORMAT) as tf:
+        info = tarfile.TarInfo("x-1/a")
+        info.pax_headers = {"comment": "0" * (100 * 1024 * 1024)}
+        tf.addfile(info)
+    data = buf.getvalue()
+    buf.close()
+    assert len(data) < 1024 * 1024
+    tracemalloc.start()
+    try:
+        packages.read_sdist("x-1.tar.gz", data)
+        assert tracemalloc.get_traced_memory()[1] < 10 * 1024 * 1024
+    finally:
+        tracemalloc.stop()
+
+
+def test_the_requirement_that_applies_here_is_the_one_installed(index: FakeIndex) -> None:
+    index.add("foo", "1.0")
+    index.add("foo", "2.0")
+    lines = ['foo>=2.0; python_version >= "3"', 'foo==1.0; python_version < "3"']
+    got = packages.collect(lines, index)
+    assert got.requirements == (lines[0],) and got.labels == ["foo==2.0"]
+
+
+@pytest.mark.parametrize(
+    "line", ["x; " + "(" * 5000 + 'python_version > "3"' + ")" * 5000, "x==" + "9" * 5000]
+)
+def test_a_requirement_made_to_break_the_parser_is_a_problem_not_a_crash(line: str) -> None:
+    found, problems = packages.read_requirements({"requirements.txt": f"{line}\nsix\n".encode()})
+    assert found == ["six"] and len(problems) == 1
