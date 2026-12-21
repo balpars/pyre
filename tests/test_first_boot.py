@@ -42,9 +42,10 @@ class BootSim(DockerSim):
         if a[:2] == ["docker", "logs"] and a[-1] == "tgt-1":
             self.slow -= 1
             return CommandResult(0, "" if self.slow >= 0 else "setup done\n")
-        if a[:3] == ["docker", "cp", "-a"]:
-            Path(a[-1]).mkdir()
-            (Path(a[-1]) / "db").write_text(f"saved from {a[3]}")
+        if a[0] == "bash":  # the copy out of the container
+            made = Path(a[-1]) / Path(a[-2]).name
+            made.mkdir()
+            (made / "db").write_text(f"saved from {a[-2]}")
         if a[:3] == ["docker", "ps", "-aq"]:
             return CommandResult(0, "c1" if a[-1].split("=")[-1] in self.up else "")
         return res
@@ -89,8 +90,8 @@ def test_boots_once_and_every_run_gets_its_own_copy(
     assert list(one.values()) == ["/etc/app", "/var/lib/app"]
     assert sim.count("up -d --build") == 1
     # waited for the setup, then a clean stop, then the copy, then the teardown
-    assert sim.index("docker logs tgt-1") < sim.index("docker stop") < sim.index("docker cp -a")
-    assert sim.index("docker cp -a") < sim.index("down -v")
+    assert sim.index("docker logs tgt-1") < sim.index("docker stop") < sim.index("docker cp")
+    assert sim.index("docker cp") < sim.index("down -v")
     # no canary and no PoC in the saved boot
     assert sim.count("alice") == 0
     assert sim.count("docker cp") == 2
@@ -112,7 +113,7 @@ def test_a_new_image_is_booted_again_and_replaces_the_old_copy(
     assert len(list((tmp_path / "saved").iterdir())) == 1
 
 
-@pytest.mark.parametrize("fail", ["docker stop", "docker cp -a tgt-1:/var/lib/app", "up -d"])
+@pytest.mark.parametrize("fail", ["docker stop", "tgt-1:/var/lib/app", "up -d"])
 def test_a_failed_boot_saves_nothing_and_is_torn_down(
     plan: target_builder.TargetPlan, tmp_path: Path, fail: str
 ) -> None:
@@ -190,7 +191,7 @@ def test_helper_services_are_stopped_after_the_target_and_saved_too(tmp_path: Pa
     got = _all_mounts(sim, tp, tmp_path, "r1")
     assert [list(got[s].values()) for s in (main, "store")] == [["/data"], ["/var/lib/redis"]]
     assert sim.index("docker stop -t 120 tgt-1") < sim.index("docker stop -t 120 dep-store")
-    assert sim.count("docker cp -a dep-store:/var/lib/redis") == 1
+    assert sim.count("dep-store:/var/lib/redis") == 1
 
 
 def test_the_person_watching_is_told_once_why_it_takes_minutes(

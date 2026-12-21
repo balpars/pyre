@@ -25,7 +25,7 @@ from pathlib import Path
 from ..target_builder import TargetPlan, render_compose
 from .compose import Variant
 from .network import LabError, LabNetwork, _must
-from .shell import Shell
+from .shell import CommandResult, Shell
 from .target import (
     PROBE_IMAGE,
     WORK_ROOT,
@@ -73,7 +73,9 @@ def mounts(
         drop(shell, workdir)
         raise
     return {
-        service: {str(copy / service / str(i)): path for i, path in enumerate(paths)}
+        service: {
+            str(copy / service / str(i) / Path(path).name): path for i, path in enumerate(paths)
+        }
         for service, paths in tp.entry.first_boot.data.items()
     }
 
@@ -170,21 +172,10 @@ def make(
                 for service, paths in tp.entry.first_boot.data.items():
                     if service not in boxes:
                         raise LabError(f"first_boot: service '{service}' is not running")
-                    (tmp / service).mkdir()
                     for i, path in enumerate(paths):
-                        _must(
-                            shell.run(
-                                [
-                                    "docker",
-                                    "cp",
-                                    "-a",
-                                    f"{boxes[service]}:{path}",
-                                    str(tmp / service / str(i)),
-                                ],
-                                timeout=600,
-                            ),
-                            f"saving {path}",
-                        )
+                        dest = tmp / service / str(i)
+                        dest.mkdir(parents=True)
+                        _must(_copy_out(shell, boxes[service], path, dest), f"saving {path}")
             finally:
                 shell.run([*base, "down", "-v"], timeout=180)
         # Whole or not at all: a run never sees a copy that was cut short.
@@ -195,6 +186,13 @@ def make(
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     _drop_older(shell, saved)
+
+
+def _copy_out(shell: Shell, cid: str, path: str, dest: Path) -> CommandResult:
+    """`path` of a stopped container to `dest`/<its name>, with its owners: a database refuses files
+    that are not its own. (`docker cp` straight to a directory makes everything root's.)"""
+    script = 'set -o pipefail; docker cp "$1" - | tar -xp --same-owner --numeric-owner -C "$2"'
+    return shell.run(["bash", "-c", script, "pyre", f"{cid}:{path}", str(dest)], timeout=600)
 
 
 def _wait_done(
