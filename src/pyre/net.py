@@ -35,6 +35,7 @@ USER_AGENT = "pyre-research-tool/0.1"
 DEFAULT_TTL = timedelta(days=1)
 _QUICK_TIMEOUT_S = 6.0  # when an older copy can stand in
 _SILENT_S = 60.0  # how long a source that did not answer is not asked again
+_ANY = "*"  # the key for "nothing could be reached": one short try per request, no retries
 _silent_until: dict[str, float] = {}  # shared by all fetchers: each page makes its own
 
 # Minimum time (s) between two requests to the same source. Looser with an API key.
@@ -165,11 +166,16 @@ class HttpFetcher:
         if old is not None and _silent_until.get(source, 0.0) > time.monotonic():
             return self._use_old(old)
         self._throttle(source, headers)
-        self._call.quick = old is not None
+        no_network = _silent_until.get(_ANY, 0.0) > time.monotonic()
+        self._call.quick = old is not None or no_network
         try:
             body = load()
         except FetchError as exc:
-            if old is None or not (exc.status is None or exc.status >= 500):
+            if exc.status is None:  # no connection at all: likely the same for every source
+                _silent_until[_ANY] = time.monotonic() + _SILENT_S
+            elif exc.status < 500:
+                raise
+            if old is None:
                 raise
             _silent_until[source] = time.monotonic() + _SILENT_S
             return self._use_old(old)

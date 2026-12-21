@@ -144,9 +144,13 @@ def test_with_the_network_off_an_old_copy_is_used_quickly_and_said_so(
     assert f.get_text(url, source="osv") == "old"
     assert tries == [6.0] and sleeps == []  # one short try, then the source is left alone
 
-    with pytest.raises(net.FetchError):  # nothing saved: the usual retries, then an error
-        f.get_text("https://x/b", source="osv")
-    assert len(tries) == 1 + 4
+    with pytest.raises(net.FetchError):  # nothing saved: an error, and just as quickly
+        f.get_text("https://x/b", source="vulhub_raw")
+    assert len(tries) == 2 and sleeps == []
+    net._silent_until.clear()
+    with pytest.raises(net.FetchError):  # the first sign of trouble: the usual retries
+        f.get_text("https://x/b", source="vulhub_raw")
+    assert len(tries) == 2 + 4
 
 
 def test_an_answer_of_the_source_is_never_replaced_by_an_old_copy(
