@@ -652,7 +652,7 @@ def lab_check_cmd(
     suite: Annotated[
         list[str] | None,
         typer.Option(
-            "--suite", help="verifier, corpus, setup, sweep, target (repeatable, default: all)"
+            "--suite", help="verifier, corpus, setup, sweep, target, testbed (repeatable, default: all)"
         ),
     ] = None,
     rounds: Annotated[int, typer.Option(help="corpus rounds (each sample this many times)")] = 1,

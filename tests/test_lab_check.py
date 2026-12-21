@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pyre import corpus, verify
+from pyre import corpus, testbed, verify
 from pyre.errors import PyreError
 from pyre.lab import lab_check
 from pyre.lab.lab_check import SetupSpec, SuiteSpec, SweepSpec, TargetSpec
@@ -138,6 +138,25 @@ class FakeOps:
         )  # fmt: skip
 
 
+    def run_testbed(self, app_id: str, scenario_id: str) -> lab_check.ScenarioReport:
+        ok = scenario_id != "could-not-run"
+        return lab_check.ScenarioReport(
+            app_id=app_id, scenario_id=scenario_id, variant="vulnerable", run_id="tb", ok=ok,
+            verdict="LEGIT", problems=[] if ok else ["verdict: expected INCONCLUSIVE, got LEGIT"],
+        )  # fmt: skip
+
+
+def test_the_shipped_testbed_rows_exist_and_are_compared() -> None:
+    spec = lab_check.load_suite()
+    known = {s.id for s in testbed.load_scenarios()}
+    assert spec.testbed and all(set(t.scenarios) <= known for t in spec.testbed)
+    res = lab_check.run(spec, FakeOps(), suites=("testbed",))
+    by = {i.name: i for i in res.items}
+    assert by["tb-flask-debian dependency-trojan"].ok
+    bad = by["tb-flask-debian could-not-run"]
+    assert not bad.ok and "expected INCONCLUSIVE" in bad.detail
+
+
 def test_run_reports_every_check_and_never_skips_a_failure(tmp_path: Path) -> None:
     (tmp_path / "s").mkdir()
     (tmp_path / "s" / "Dockerfile").write_text("FROM httpd:2.4.49\n")
@@ -200,5 +219,5 @@ def test_only_keeps_the_checks_of_the_named_cves() -> None:
     assert one.verifiers == ["CVE-2021-41773"]
     assert {c.cve for c in one.corpus} == {"CVE-2021-41773"}
     assert {s.cve for s in one.setup + one.sweep} == {"CVE-2021-41773"}
-    assert not one.target
+    assert not one.target and not one.testbed
     assert spec.only([]) == spec

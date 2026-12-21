@@ -1,12 +1,13 @@
 """Lab check (`pyre lab-check`): re-run everything PYRE has proven in the lab, report differences.
 
-What was proven, and the result it gave, is data: `lab/check/suite.yaml`. Five suites:
+What was proven, and the result it gave, is data: `lab/check/suite.yaml`. Six suites:
 
   verifier  each catalog verifier, fresh (no cache): vulnerable HIT, patched/mitigated MISS
   corpus    each labeled sample against its own expectation (verdict, axes, impact, evidence)
   setup     the setup lab test on a stored setup: one expected outcome per case
   sweep     the version sweep: which versions are exploitable, which findings appear
   target    a target comes up per variant with its helper services and canaries, then goes
+  testbed   scenarios on PYRE's own testbed app, for what no CVE sample covers (packages)
 
 A proven result that silently stops holding is the risk this guards against: the lab path has
 the thinnest unit tests and the most moving parts (images, kernels, Docker). The core here is
@@ -33,15 +34,23 @@ from ..runstore import RunRecord, RunStore
 from ..setup_check import SetupFile
 from ..sweep import SweepResult
 from ..target_builder import TargetPlan
-from . import setup_lab, sweep_run, verify_run
+from . import setup_lab, sweep_run, testbed_run, verify_run
 from . import target as lab_target
 from .compose import Variant
 from .setup_lab import SetupLabResult
 from .shell import Shell
 from .target import TargetHandle
+from .testbed_run import ScenarioReport
 
-Suite = Literal["verifier", "corpus", "setup", "sweep", "target"]
-SUITES: tuple[Suite, ...] = ("verifier", "corpus", "setup", "sweep", "target")
+Suite = Literal["verifier", "corpus", "setup", "sweep", "target", "testbed"]
+SUITES: tuple[Suite, ...] = (
+    "verifier",
+    "corpus",
+    "setup",
+    "sweep",
+    "target",
+    "testbed",
+)
 CHECK_DIR = "_labcheck"
 
 
@@ -79,15 +88,21 @@ class TargetSpec(BaseModel):
     canaries: list[str] = Field(default_factory=list)  # canaries (by name) that must be planted
 
 
+class TestbedSpec(BaseModel):
+    app: str
+    scenarios: list[str]  # on the vulnerable variant
+
+
 class SuiteSpec(BaseModel):
     verifiers: list[str] = Field(default_factory=list)
     corpus: list[CorpusSpec] = Field(default_factory=list)
     setup: list[SetupSpec] = Field(default_factory=list)
     sweep: list[SweepSpec] = Field(default_factory=list)
     target: list[TargetSpec] = Field(default_factory=list)
+    testbed: list[TestbedSpec] = Field(default_factory=list)
 
     def only(self, cves: list[str]) -> SuiteSpec:
-        """The checks for these CVEs only (all when the list is empty)."""
+        """The checks for these CVEs only (all when the list is empty). The testbed has no CVE."""
         if not cves:
             return self
         want = {c.upper() for c in cves}
@@ -146,6 +161,8 @@ class LabOps(Protocol):
     def sweep(self, cve_id: str, cap: int) -> SweepResult: ...
 
     def target_up(self, tp: TargetPlan, variant: Variant) -> TargetHandle: ...
+
+    def run_testbed(self, app_id: str, scenario_id: str) -> ScenarioReport: ...
 
 
 def load_suite(path: Path | None = None) -> SuiteSpec:
@@ -251,6 +268,17 @@ def judge_target(spec: TargetSpec, variant: Variant, h: TargetHandle) -> Item:
     )
 
 
+def judge_testbed(rep: ScenarioReport) -> Item:
+    done = f"{rep.verdict} (works {rep.works}, threat {rep.threat})"
+    return Item(
+        suite="testbed",
+        name=f"{rep.app_id} {rep.scenario_id}",
+        ok=rep.ok,
+        detail=rep.error or "; ".join(rep.problems) or done,
+        run_ids=[rep.run_id],
+    )
+
+
 # ------------------------------------------------------------------------------------- run
 
 
@@ -272,6 +300,10 @@ def _sweep(ops: LabOps, spec: SweepSpec) -> Item:
 
 def _target(ops: LabOps, spec: TargetSpec, variant: Variant) -> Item:
     return judge_target(spec, variant, ops.target_up(ops.plan(spec.cve), variant))
+
+
+def _testbed(ops: LabOps, app: str, scenario: str) -> Item:
+    return judge_testbed(ops.run_testbed(app, scenario))
 
 
 def run(
@@ -324,6 +356,10 @@ def run(
         for tg in spec.target:
             for v in tg.variants:
                 attempt("target", f"{tg.cve} {v}", partial(_target, ops, tg, v))
+    if "testbed" in suites:
+        for tb in spec.testbed:
+            for sc in tb.scenarios:
+                attempt("testbed", f"{tb.app} {sc}", partial(_testbed, ops, tb.app, sc))
     return result
 
 
@@ -364,3 +400,10 @@ class RealOps:
         """Up, ready, canaries planted, then torn down (`keep=False`)."""
         run_id = lab_target.new_target_run_id(tp.cve_id, variant)
         return lab_target.up(self.shell, tp, variant, run_id=run_id, keep=False)
+
+    def run_testbed(self, app_id: str, scenario_id: str) -> ScenarioReport:
+        app = next((a for a in testbed.load_apps() if a.id == app_id), None)
+        scenario = next((x for x in testbed.load_scenarios() if x.id == scenario_id), None)
+        if app is None or scenario is None:
+            raise InputError(f"unknown testbed app or scenario: {app_id} {scenario_id}")
+        return testbed_run.run_scenario(self.shell, app, scenario, "vulnerable", store=self.store)
