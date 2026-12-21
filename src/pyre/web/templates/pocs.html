@@ -6,7 +6,7 @@
   <div>
     <div class="eyebrow"><a href="/">Analyze</a> / <a href="/cve/{{ cve }}">{{ cve }}</a> / PoCs</div>
     <h1>PoC candidates</h1>
-    <div class="sub">Metadata from GitHub and Exploit-DB only, no code is downloaded. Stars are shown for context and never count toward a verdict. A popular PoC can still be a trap.</div>
+    <div class="sub">Metadata only, no code is downloaded. Stars are shown for context and never count toward a verdict. A popular PoC can still be a trap.</div>
   </div>
   <div class="actions">
     <a class="btn btn-ghost" href="/cve/{{ cve }}">{{ ui.icon("back", "sm") }}Back to {{ cve }}</a>
@@ -19,15 +19,37 @@
 
 {% if result %}
 <div class="grid grid-2">
-  <section class="card">
+  <section class="card" id="sources">
     <div class="card-head"><h2>{{ ui.icon("database") }}Sources</h2><span class="hint">{{ result.candidates|length }} candidates</span></div>
     <div class="chips">
       {% for name, st in result.sources.items() %}
-        <span class="chip {{ 'ok' if st == 'ok' else 'bad' }}" title="{{ st }}">{{ name }} · {{ "ok" if st == "ok" else "error" }}</span>
+        {% if st == "ok" %}<button class="chip ok" type="button" data-source="{{ name }}" aria-pressed="false" title="Show only what {{ SOURCE_NAMES[name] }} lists">{{ SOURCE_NAMES[name] }} · {{ result.counts.get(name, 0) }}</button>
+        {% else %}<span class="chip bad">{{ SOURCE_NAMES[name] }} · error</span>{% endif %}
       {% endfor %}
+      {% if not vulners_key %}<span class="chip">Vulners · not connected</span>{% endif %}
     </div>
-    {% for name, st in result.sources.items() if st != "ok" %}<p class="muted mt-s">{{ name }}: {{ st }}</p>{% endfor %}
+    {% for name, st in result.sources.items() if st != "ok" %}<p class="muted mt-s">{{ SOURCE_NAMES[name] }}: {{ st|replace("error: ", "", 1) }}</p>{% endfor %}
+    {% for n in result.notes %}<p class="muted mt-s">{{ n }}</p>{% endfor %}
     <p class="muted mt-s">Searched {{ result.searched_at|ago }}. Results are cached for a day.</p>
+    {% if vulners_key == "env" %}
+      <p class="muted mt-s">Vulners uses the key in <code>VULNERS_API_KEY</code>.</p>
+    {% elif vulners_key == "file" %}
+      <form method="post" action="/cve/{{ cve }}/pocs/vulners" class="mt-s" data-busy="Disconnecting…">
+        {{ ui.csrf_field(csrf) }}<input type="hidden" name="action" value="disconnect">
+        <button class="btn btn-ghost btn-sm" type="submit">{{ ui.icon("x", "sm") }}Disconnect Vulners</button>
+      </form>
+    {% else %}
+      <details class="mt-s">
+        <summary>Connect Vulners: Packet Storm, Metasploit and more, with your own free key</summary>
+        <form method="post" action="/cve/{{ cve }}/pocs/vulners" class="fields mt-s" data-busy="Connecting…">
+          {{ ui.csrf_field(csrf) }}<input type="hidden" name="action" value="connect">
+          <div class="field grow"><label for="vulners-key">Vulners API key</label>
+            <input id="vulners-key" name="key" type="password" maxlength="256" autocomplete="off" spellcheck="false" required></div>
+          <button class="btn btn-sm" type="submit">{{ ui.icon("check", "sm") }}Connect</button>
+        </form>
+        <p class="muted mt-s">Create the key in the API keys tab of a free <a class="link" href="https://vulners.com" target="_blank" rel="noopener noreferrer">vulners.com</a> account, with the <code>api</code> scope. PYRE keeps it in a file only you can read, and sends Vulners the CVE id and nothing else.</p>
+      </details>
+    {% endif %}
   </section>
 
   <section class="card">
@@ -56,14 +78,14 @@
         <thead><tr><th><input type="checkbox" data-pick-all aria-label="Select all visible"></th><th>Candidate</th><th>Lang</th><th class="right">★</th><th>Updated</th><th>Description</th></tr></thead>
         <tbody>
         {% for c in result.candidates %}
-          <tr data-row class="{{ 'picked' if c.id in chosen }}">
+          <tr data-row data-sources="{{ ([c.source] + c.also_in)|join(" ") }}" class="{{ 'picked' if c.id in chosen }}">
             <td><input type="checkbox" name="ids" value="{{ c.id }}" {{ "checked" if c.id in chosen }} aria-label="Select {{ c.name }}"></td>
             <td>
               <a class="link mono" href="{{ c.url }}" target="_blank" rel="noopener noreferrer">{{ c.name }}</a>
-              <div class="sub">{% if c.source == "github" %}{{ ui.icon("github", "sm") }} GitHub{% else %}{{ ui.icon("database", "sm") }} Exploit-DB{% endif %}{% if c.archived %} · <span class="warn">archived</span>{% endif %}{% if c.related_cves %} · also {{ c.related_cves|join(", ") }}{% endif %}</div>
+              <div class="sub">{{ ui.icon("github" if c.id.startswith("gh:") else "database", "sm") }} {{ c.collection or SOURCE_NAMES[c.source] }}{% if c.source == "vulners" %} · via Vulners{% elif c.also_in %} · also in Vulners{% endif %}{% if c.archived %} · <span class="warn">archived</span>{% endif %}{% if c.related_cves %} · also {{ c.related_cves|join(", ") }}{% endif %}</div>
             </td>
             <td class="nowrap">{{ c.language or "—" }}</td>
-            <td class="right mono">{{ c.stars if c.stars is not none else "—" }}</td>
+            <td class="right mono nowrap">{{ c.stars if c.stars is not none else "—" }}</td>
             <td class="nowrap muted">{{ (c.updated_at or "")[:10] or "—" }}</td>
             <td><div class="desc">{{ c.description or "—" }}</div></td>
           </tr>

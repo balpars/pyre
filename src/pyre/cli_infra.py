@@ -335,11 +335,15 @@ def register(app: typer.Typer, console: Console, known_errors: object) -> None:
         refresh: Refresh = False,
         limit: Annotated[int, typer.Option("--limit", help="Number of candidates to show")] = 30,
     ) -> None:
-        """Search GitHub and Exploit-DB for PoC candidates (metadata only; no code downloaded)."""
-        from . import poc_search
+        """Search GitHub, Exploit-DB and (with $VULNERS_API_KEY) Vulners for PoC candidates.
+
+        Metadata only: no code is downloaded."""
+        from . import poc_search, vulners
 
         with guard():
-            res = poc_search.search(cve_id, make_fetcher(refresh=refresh))
+            res = poc_search.search(
+                cve_id, make_fetcher(refresh=refresh), vulners_key=vulners.load_key()
+            )
         if as_json:
             print_json(console, res)
             return
@@ -374,12 +378,12 @@ def register(app: typer.Typer, console: Console, known_errors: object) -> None:
         as_json: AsJson = False,
     ) -> None:
         """Select the PoCs to test: manually (--ids) or autonomously (--auto)."""
-        from . import poc_search
+        from . import poc_search, vulners
 
         if auto == (ids is not None):
             raise typer.BadParameter("exactly one of: --ids or --auto")
         with guard():
-            res = poc_search.search(cve_id, make_fetcher())
+            res = poc_search.search(cve_id, make_fetcher(), vulners_key=vulners.load_key())
             if auto:
                 chosen = poc_search.auto_select(
                     res, max_count=max_count, min_stars=min_stars, languages=lang

@@ -558,6 +558,35 @@ def test_poc_page_lists_candidates_without_code(client: TestClient) -> None:
     assert "Fetching needs your approval" in text
 
 
+def test_vulners_is_connected_on_the_poc_page(client: TestClient) -> None:
+    from pyre import vulners
+
+    page = client.get("/cve/CVE-2021-41773/pocs").text
+    assert "Vulners · not connected" in page and "Connect Vulners" in page
+
+    key = "TESTKEY0123456789ABCDEF"
+    path = "/cve/CVE-2021-41773/pocs/vulners"
+    assert client.post(path, data={"key": key}).status_code == 403  # no CSRF token
+    assert _post(client, path, {"action": "connect", "key": key}).endswith("/pocs#sources")
+    assert vulners.load_key() == key
+
+    # No recording for Vulners here, so the source shows its error and the others still work.
+    page = client.get("/cve/CVE-2021-41773/pocs").text
+    assert "Vulners · error" in page and "Disconnect Vulners" in page and 'name="ids"' in page
+    assert key not in page
+
+    _post(client, path, {"action": "disconnect"})
+    assert vulners.load_key() is None
+
+
+def test_a_malformed_vulners_key_is_not_repeated_on_the_page(client: TestClient) -> None:
+    res = client.post(
+        "/cve/CVE-2021-41773/pocs/vulners", data={"csrf": _csrf(client), "key": "not a key!!"}
+    )
+    assert res.status_code == 400
+    assert "API keys tab" in res.text and "not a key!!" not in res.text
+
+
 def test_poc_manual_selection_saved_and_shown(client: TestClient) -> None:
     page = client.get("/cve/CVE-2021-41773/pocs").text
     ids = re.findall(r'name="ids" value="([^"]+)"', page)[:2]

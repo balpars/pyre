@@ -240,7 +240,7 @@
         <p class="prose">{{ selection.ids|length }} selected <span class="muted">({{ selection.mode }}, {{ selection.selected_at|ago }})</span></p>
         <div class="chips">{% for i in selection.ids %}<span class="chip mono">{{ i }}</span>{% endfor %}</div>
       {% else %}
-        <p class="muted">No PoCs selected yet. Search GitHub and Exploit-DB (metadata only, no code is downloaded).</p>
+        <p class="muted">No PoCs selected yet. Search GitHub, Exploit-DB and Vulners (metadata only, no code is downloaded).</p>
       {% endif %}
       <div class="section-title" id="fetch">Fetch into quarantine</div>
       {{ ui.locked("Downloading PoC code is turned off", "awaiting your approval. Selected PoCs will be fetched into a quarantine inside the lab VM only, and this interface never shows PoC code.") }}

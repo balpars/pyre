@@ -201,7 +201,7 @@ test run too. `sudo pyre lab-check` re-runs everything proven so far on your own
   addresses.
 - You can upload your own PoC on the CVE page (separate files or a zip). It is unpacked with path checks and size
   limits and runs only inside the researcher box.
-- PoC search only reads metadata (repo name, stars, Exploit-DB index). Downloading PoCs automatically is off by
+- PoC search only reads metadata (repo name, stars, Exploit-DB index, and Vulners when you connect your own free key). Downloading PoCs automatically is off by
   default (`PYRE_ALLOW_POC_FETCH`), and when it is on, downloads go only into a quarantine in the lab.
 - The lab checks its own isolation (shared folders, an open Docker API, cloud credentials, keys left on the lab) and
   the web UI warns on every page when something is off. See [Isolation check](#isolation-check).

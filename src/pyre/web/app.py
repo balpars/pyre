@@ -46,6 +46,7 @@ from .views import (
     CSRF_COOKIE,
     DEFAULT_HOSTS,
     HERE,
+    SOURCE_NAMES,
     SUB_DECISION_INFO,
     fmt_ago,
     fmt_code_spans,
@@ -84,6 +85,7 @@ def create_app(
     env.filters["size"] = fmt_size
     env.filters["pct"] = lambda v: f"{round(float(v) * 100)}"
     env.globals["SUB_DECISION_INFO"] = SUB_DECISION_INFO  # also used inside imported macros
+    env.globals["SOURCE_NAMES"] = SOURCE_NAMES
     templates = Jinja2Templates(env=env)
     w = WebCtx(lab, labvm, local, jobs, ssh_tunnels, templates, settings)
 

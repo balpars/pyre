@@ -1321,11 +1321,24 @@ function initPick(form) {
     cb.checked = !cb.checked;
     refresh();
   }));
-  if (filter) {
-    filter.addEventListener("input", () => {
-      const q = filter.value.trim().toLowerCase();
-      rows.forEach((r) => r.classList.toggle("hide", q !== "" && !r.textContent.toLowerCase().includes(q)));
+  // A row is shown when it matches the text and comes from the pressed source chip, if any.
+  const chips = Array.from(document.querySelectorAll("button[data-source]"));
+  function narrow() {
+    const q = filter ? filter.value.trim().toLowerCase() : "";
+    const on = chips.find((c) => c.getAttribute("aria-pressed") === "true");
+    rows.forEach((r) => {
+      const text = q === "" || r.textContent.toLowerCase().includes(q);
+      const source = !on || r.dataset.sources.split(" ").includes(on.dataset.source);
+      r.classList.toggle("hide", !(text && source));
     });
+  }
+  chips.forEach((chip) => chip.addEventListener("click", () => {
+    const next = chip.getAttribute("aria-pressed") !== "true";
+    chips.forEach((c) => c.setAttribute("aria-pressed", String(c === chip && next)));
+    narrow();
+  }));
+  if (filter) {
+    filter.addEventListener("input", narrow);
     filter.addEventListener("keydown", (ev) => { if (ev.key === "Enter") ev.preventDefault(); });
   }
   refresh();

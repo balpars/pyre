@@ -35,6 +35,7 @@ from .. import (
     target_select,
     testbed,
     user_poc,
+    vulners,
 )
 from .. import context as cve_context
 from .. import poc_search as pocs
@@ -141,7 +142,7 @@ class Local:
     # ------------------------------------------------------------------ PoC
 
     def poc_search(self, cve: str) -> SearchResult:
-        return pocs.search(cve, net.make_fetcher())
+        return pocs.search(cve, net.make_fetcher(), vulners_key=vulners.load_key())
 
     def selection(self, cve: str) -> Selection | None:
         return pocs.load_selection(cve)

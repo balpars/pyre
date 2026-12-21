@@ -19,3 +19,10 @@ def _no_personal_llm_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
 def _no_personal_lab_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Never read or write ~/.config/pyre/lab.yaml: tests talk to a fake lab only."""
     monkeypatch.setenv("PYRE_LAB_CONFIG", str(tmp_path / "lab.yaml"))
+
+
+@pytest.fixture(autouse=True)
+def _no_personal_vulners_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Never read, write or use the developer's own Vulners key."""
+    monkeypatch.setenv("PYRE_VULNERS_KEY_FILE", str(tmp_path / "vulners.key"))
+    monkeypatch.delenv("VULNERS_API_KEY", raising=False)

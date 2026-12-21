@@ -47,6 +47,7 @@ CSRF_HEADER = "x-csrf-token"
 DEFAULT_HOSTS = ("127.0.0.1", "localhost")
 NULL_POC_REF = "pyre:null-poc"
 POC_ID_MAX = 200
+SOURCE_NAMES = {"github": "GitHub", "exploitdb": "Exploit-DB", "vulners": "Vulners"}
 
 VERDICT_INFO: dict[Verdict, tuple[str, str]] = {
     Verdict.LEGIT: ("Clean, working exploit", "Works+ · Threat−"),

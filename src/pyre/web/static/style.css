@@ -255,6 +255,9 @@ input[type="checkbox"] { accent-color: var(--ember); width: 16px; height: 16px; 
   background: var(--surface-3); border: 1px solid var(--border);
   padding: 0.18rem 0.5rem; border-radius: 999px; white-space: nowrap;
 }
+button.chip { font-family: inherit; cursor: pointer; }
+button.chip:hover, button.chip[aria-pressed="true"] { border-color: currentColor; }
+button.chip[aria-pressed="true"] { box-shadow: 0 0 0 1px currentColor; }
 a.chip:hover { border-color: var(--ember-line); color: var(--text); }
 .chip.mono { font-family: var(--mono); font-weight: 500; }
 .chip.ok { color: var(--ok); background: var(--ok-soft); border-color: transparent; }

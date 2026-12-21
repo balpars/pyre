@@ -8,8 +8,9 @@ in `<root>/<source>/<sha16(url)>.json`. To turn a real response into a test
 recording, copying the cache file under `tests/recordings/http/` is enough
 (trimming `body` if needed).
 
-Only the URL goes out (CVE ID, public repo name). The User-Agent is generic;
-it carries no user information.
+Only the URL goes out (CVE ID, public repo name), and for Vulners a JSON body with
+the CVE ID. The User-Agent is generic; it carries no user information. Headers can
+hold a key, so they are never written to the cache or put in an error.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -38,11 +40,16 @@ _MIN_INTERVAL: dict[str, float] = {
     "nvd+key": 0.7,  # with key: 50 requests / 30 s
     "github": 6.5,  # search without key: 10 / min
     "github+key": 2.1,  # search with key: 30 / min
+    "vulners+key": 1.0,
 }
 
 
 class FetchError(PyreError):
     """External service did not respond or returned an unexpected response."""
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status  # the HTTP status, when there was an answer
 
 
 class FetchNotFound(FetchError):
@@ -51,6 +58,18 @@ class FetchNotFound(FetchError):
 
 class Fetcher(Protocol):
     def get_text(self, url: str, *, source: str, headers: dict[str, str] | None = None) -> str: ...
+
+    def post_json(
+        self,
+        url: str,
+        body: dict[str, Any],
+        *,
+        source: str,
+        headers: dict[str, str] | None = None,
+        check: Callable[[str], None] | None = None,
+    ) -> str:
+        """POST a JSON body. `check` raises FetchError for an answer that must not be cached."""
+        ...
 
 
 def get_json(
@@ -65,6 +84,18 @@ def get_json(
 
 def cache_key(url: str) -> str:
     return hashlib.sha256(url.encode()).hexdigest()[:16]
+
+
+def post_key(url: str, body: dict[str, Any]) -> str:
+    """What stands for the URL in the cache and in recordings when the request has a body."""
+    return f"{url} {json.dumps(body, sort_keys=True, separators=(',', ':'))}"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib repeats every header to the new address, a key included; so a POST never follows."""
+
+    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
+        return None
 
 
 def default_cache_dir() -> Path:
@@ -85,18 +116,42 @@ class HttpFetcher:
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def get_text(self, url: str, *, source: str, headers: dict[str, str] | None = None) -> str:
-        path = self.cache_dir / "http" / source / f"{cache_key(url)}.json"
+        return self._cached(
+            url, source, headers, lambda: self._download(url, source, headers or {})
+        )
+
+    def post_json(
+        self,
+        url: str,
+        body: dict[str, Any],
+        *,
+        source: str,
+        headers: dict[str, str] | None = None,
+        check: Callable[[str], None] | None = None,
+    ) -> str:
+        def send() -> str:
+            text = self._post(url, json.dumps(body).encode(), source, headers or {})
+            if check is not None:
+                check(text)
+            return text
+
+        return self._cached(post_key(url, body), source, headers, send)
+
+    def _cached(
+        self, key: str, source: str, headers: dict[str, str] | None, load: Callable[[], str]
+    ) -> str:
+        path = self.cache_dir / "http" / source / f"{cache_key(key)}.json"
         if not self.refresh:
             cached = _read_cache(path, self.ttl)
             if cached is not None:
                 return cached
         self._throttle(source, headers)
-        body = self._download(url, source, headers or {})
+        body = load()
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(
             json.dumps(
-                {"url": url, "fetched_at": datetime.now(UTC).isoformat(), "body": body},
+                {"url": key, "fetched_at": datetime.now(UTC).isoformat(), "body": body},
                 ensure_ascii=False,
             ),
             encoding="utf-8",
@@ -105,7 +160,7 @@ class HttpFetcher:
         return body
 
     def _throttle(self, source: str, headers: dict[str, str] | None) -> None:
-        keyed = any(k.lower() in {"apikey", "authorization"} for k in (headers or {}))
+        keyed = any(k.lower() in {"apikey", "authorization", "x-api-key"} for k in (headers or {}))
         interval = _MIN_INTERVAL.get(f"{source}+key" if keyed else source, 0.0)
         with self._lock:
             wait = self._last.get(source, 0.0) + interval - time.monotonic()
@@ -120,18 +175,41 @@ class HttpFetcher:
         transient read failures such as a truncated chunked response (`IncompleteRead`,
         seen on GitHub's large trees endpoint over a flaky link)."""
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **headers})
+        return self._send(req, urllib.request.urlopen, source)
+
+    def _post(self, url: str, data: bytes, source: str, headers: dict[str, str]) -> str:
+        """Like `_download`, but a 429 is final: on a small plan it means the limit is used up."""
+        req = urllib.request.Request(
+            url,
+            data=data,
+            headers={"User-Agent": USER_AGENT, "Content-Type": "application/json", **headers},
+        )
+        return self._send(
+            req, urllib.request.build_opener(_NoRedirect).open, source, retry_429=False
+        )
+
+    def _send(
+        self,
+        req: urllib.request.Request,
+        send: Callable[..., Any],
+        source: str,
+        *,
+        retry_429: bool = True,
+    ) -> str:
+        url = req.full_url
         for attempt in range(self.retries + 1):
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                with send(req, timeout=self.timeout) as resp:
                     raw: bytes = resp.read()
                 return raw.decode("utf-8", errors="replace")
             except urllib.error.HTTPError as exc:
                 if exc.code == 404:
-                    raise FetchNotFound(f"{source}: not found ({url})") from exc
-                if (exc.code == 429 or exc.code >= 500) and attempt < self.retries:
+                    raise FetchNotFound(f"{source}: not found ({url})", status=404) from exc
+                transient = exc.code >= 500 or (exc.code == 429 and retry_429)
+                if transient and attempt < self.retries:
                     self.sleep(2.0 * 2**attempt)
                     continue
-                raise FetchError(f"{source}: HTTP {exc.code} ({url})") from exc
+                raise FetchError(f"{source}: HTTP {exc.code} ({url})", status=exc.code) from exc
             except (
                 urllib.error.URLError,
                 http.client.HTTPException,
@@ -169,6 +247,24 @@ class RecordedFetcher:
 
     def get_text(self, url: str, *, source: str, headers: dict[str, str] | None = None) -> str:
         self.requested.append(url)
+        return self._recorded(url, source)
+
+    def post_json(
+        self,
+        url: str,
+        body: dict[str, Any],
+        *,
+        source: str,
+        headers: dict[str, str] | None = None,
+        check: Callable[[str], None] | None = None,
+    ) -> str:
+        self.requested.append(url)
+        text = self._recorded(post_key(url, body), source)
+        if check is not None:
+            check(text)
+        return text
+
+    def _recorded(self, url: str, source: str) -> str:
         path = self.root / source / f"{cache_key(url)}.json"
         try:
             data = json.loads(path.read_text(encoding="utf-8"))

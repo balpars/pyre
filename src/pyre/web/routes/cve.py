@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
 
-from ... import setup_check
+from ... import setup_check, vulners
 from ... import user_poc as user_poc_mod
 from ...endpoints import split_endpoints
 from ...errors import InputError, PyreError
@@ -134,8 +136,26 @@ def register(app: FastAPI, w: WebCtx) -> None:
                 "selection": selection,
                 "chosen": chosen,
                 "languages": languages,
+                "vulners_key": vulners.key_source(),
             },
         )
+
+    @app.post("/cve/{cve}/pocs/vulners")
+    def pocs_vulners(
+        request: Request,
+        cve: str,
+        csrf: str = Form(""),
+        action: Literal["connect", "disconnect"] = Form("connect"),
+        key: str = Form(""),
+    ) -> RedirectResponse:
+        """The user's own Vulners key: stored for this user only, never sent back to the page."""
+        check_csrf(request, csrf)
+        cve_id = check_cve(cve)
+        if action == "connect":
+            vulners.save_key(key)
+        else:
+            vulners.forget_key()
+        return RedirectResponse(f"/cve/{cve_id}/pocs#sources", status_code=303)
 
     @app.post("/cve/{cve}/pocs/select")
     async def pocs_select(request: Request, cve: str) -> RedirectResponse:
