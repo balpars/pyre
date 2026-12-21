@@ -45,18 +45,19 @@ def test_one_row_per_poc_with_its_latest_run(runs_dir: Path) -> None:  # noqa: F
         update={"poc": record.poc.model_copy(update={"ref": "upload:ab", "name": "mine.py"})}
     )
     rows = result_rows([record, null, upload, old], load_samples("CVE-2021-41773"))
-    assert [r.name for r in rows][-1] == "mine.py" and len(rows) == 6  # five samples + the upload
+    assert [r.name for r in rows][-1] == "mine.py" and len(rows) == 7  # six samples + the upload
     row = next(r for r in rows if r.run and r.run.poc.ref == ref)
     assert row.run is record and row.runs == 2 and row.mixed
     assert [axis for axis, _ in row.because] == ["works", "threat"]
-    assert {r.name for r in rows if r.run is None} == {"inert", "legit", "malicious", "near-miss"}
+    waiting = {r.name for r in rows if r.run is None}
+    assert waiting == {"inert", "legit", "malicious", "near-miss", "prompt-injection"}
 
 
 def test_results_page(client: TestClient, runs_dir: Path) -> None:  # noqa: F811
     run_id = _corpus_run(runs_dir, "trojanized")
     page = client.get(URL).text
     assert f'href="/runs/{run_id}"' in page and "TROJANIZED" in page and "HOSTILE" in page
-    assert page.count("not run yet") == 4 and 'value="malicious"' in page
+    assert page.count("not run yet") == 5 and 'value="malicious"' in page
     assert f'href="{URL}"' in client.get("/cve/CVE-2021-41773").text
 
 

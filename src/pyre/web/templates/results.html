@@ -44,7 +44,7 @@
   {% if to_run %}
   <div class="card-foot">
     {% if running %}<a class="btn btn-primary" href="/jobs/{{ running.id }}"><span class="spinner"></span>Watch live</a>
-    {% else %}<button class="btn btn-primary" type="submit" {{ "disabled" if not vm_up }}>{{ ui.icon("zap", "sm") }}Detonate picked (<span data-pick-count>0</span>)</button>
+    {% else %}<button class="btn btn-primary" type="submit" {{ "disabled" if not vm_up }}>{{ ui.icon("zap", "sm") }}<span>Detonate picked (<span data-pick-count>0</span>)</span></button>
     <span class="muted">{% if vm_up %}One after the other, each on a fresh target.{% else %}Start the lab first (<a class="link" href="/lab">Lab</a>).{% endif %}</span>{% endif %}
   </div>
   {% endif %}

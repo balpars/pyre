@@ -455,6 +455,7 @@ td .sub { color: var(--muted); font-size: 0.78rem; margin-top: 0.15rem; }
 .card.flush table th:first-child, .card.flush table td:first-child { padding-left: 1.3rem; }
 .card.flush table th:last-child, .card.flush table td:last-child { padding-right: 1.3rem; }
 .card.flush .table-wrap { margin: 0; }
+.card.flush .table-wrap + .card-foot { margin: 0; padding: 1rem 1.3rem; }
 
 /* ------------------------------------------------------------------ stat tiles */
 

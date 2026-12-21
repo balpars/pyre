@@ -60,7 +60,6 @@ def register(app: FastAPI, w: WebCtx) -> None:
 
         def work(io: JobIO) -> CommandResult:
             failed: list[str] = []
-            io.link(f"/cve/{cve_id}/results")
             for n, sample in enumerate(picked, 1):
                 io.line(f"PoC {n} of {len(picked)}: {sample}")
                 res = lab.detonate(cve_id, io.line, sample=sample)
@@ -80,6 +79,7 @@ def register(app: FastAPI, w: WebCtx) -> None:
                 if problem:
                     failed.append(sample)
                     io.line(f"{sample} failed: {problem}")
+            io.link(f"/cve/{cve_id}/results")
             if failed:
                 io.fail(f"{len(failed)} of {len(picked)} did not finish: {', '.join(failed)}")
             return CommandResult(1 if failed else 0, "", "")

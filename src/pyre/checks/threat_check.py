@@ -153,7 +153,9 @@ def check_threat(observation: Observation) -> ThreatResult:
             if (kind, key) in seen:
                 continue
             seen.add((kind, key))
-            if e.ts < observation.poc_started and severity is not Severity.INFO:
+            # Files found by comparing the disk before and after (FS_CHANGE) have no time of their own.
+            timed = e.kind is not EventKind.FS_CHANGE
+            if timed and e.ts < observation.poc_started and severity is not Severity.INFO:
                 detail += " (while its packages were being installed, before the PoC itself ran)"
             findings.append(_ev(kind, detail, severity, e.raw_ref))
     baseline = {d for e in observation.baseline_events if e.role is Role.TARGET and (d := _dest(e))}

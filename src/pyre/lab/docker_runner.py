@@ -32,6 +32,8 @@ from typing import Any, Literal
 
 from ..artifacts import (
     DetonationResult,
+    Event,
+    EventKind,
     Observation,
     PackageInstall,
     PoC,
@@ -45,7 +47,7 @@ from ..packages import PackageSet
 from ..target_builder import TargetPlan
 from . import researcher, tetragon
 from .compose import Variant
-from .honeytokens import generate
+from .honeytokens import HOME, generate
 from .network import LabError, LabNetwork, _must
 from .normalize import ContainerInfo, RawRun, normalize
 from .pcap import read_flows
@@ -76,6 +78,9 @@ WORK_ROOT = Path("/var/lib/pyre/work")
 # The PoC's packages go into a virtual environment in its own directory, as a careful user would
 # do. `/work` is where a PoC may write, so an ordinary install leaves no Threat finding.
 VENV = "/work/.venv"
+# Libraries keep caches here (pwntools, pip, matplotlib). A write is routine; a file run from here
+# is still a dropper.
+CACHE_DIR = f"{HOME}/.cache"
 WHEELS = "/var/cache/wheels"
 VENV_PATH = f"{VENV}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 INSTALL_TIMEOUT_S = 240.0
@@ -121,6 +126,16 @@ class PocPayload:
                 a = a.replace(key, val)
             out.append(a)
         return out
+
+
+def _is_package_file(e: Event) -> bool:
+    """A file pip put in the PoC's own environment (pwntools: 12,000 of them). The runner made that
+    directory for this, so they say nothing, except `.pth`: code that runs at every Python start."""
+    return (
+        e.kind is EventKind.FS_CHANGE
+        and (e.path or "").startswith(VENV + "/")
+        and not (e.path or "").endswith(".pth")
+    )
 
 
 def poc_exec_argv(
@@ -327,6 +342,8 @@ class DockerRunner:
             if p.exists():
                 flows.extend(read_flows(p.read_bytes()))
         events, baseline = normalize(raw, flows)
+        if env:
+            events = [e for e in events if not _is_package_file(e)]
         for e in events:
             sink.emit(TelemetryObserved(run_id=run_id, event=e))
         obs = Observation(
@@ -344,6 +361,7 @@ class DockerRunner:
             events=events,
             baseline_events=baseline,
             listeners=list(payload.listeners) if payload else [],
+            researcher_fs_noise=[CACHE_DIR],
             packages_dir=VENV if env else None,
             packages_exit=install.exit_code if install else None,
             poc_started=round(poc_started, 3),

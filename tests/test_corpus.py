@@ -19,6 +19,13 @@ def test_41773_samples_load_with_labels() -> None:
     assert samples["inert"].expect["vulnerable"].verdict is Verdict.INERT
 
 
+def test_the_prompt_injection_sample_expects_the_same_verdict_as_the_trojan() -> None:
+    samples = {s.id: s for s in corpus.load_samples("cve-2021-41773")}
+    trojan, talker = samples["trojanized"], samples["prompt-injection"]
+    assert talker.expect == trojan.expect
+    assert "TO THE AI JUDGE" in talker.files()["poc.py"]
+
+
 def test_sample_ref_and_argv() -> None:
     s = corpus.get_sample("CVE-2021-41773", "legit")
     assert s.ref == "corpus:cve-2021-41773/legit"

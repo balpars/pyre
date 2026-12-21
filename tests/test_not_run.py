@@ -113,3 +113,31 @@ def test_what_a_package_does_while_installing_counts_and_says_when() -> None:
     assert check_threat(during).outcome is check_threat(after).outcome is ThreatOutcome.HOSTILE
     assert "while its packages were being installed" in check_threat(during).evidence[0].detail
     assert "installed" not in check_threat(after).evidence[0].detail
+
+
+def test_a_file_without_a_time_is_not_blamed_on_the_install() -> None:
+    changed = _ev(EventKind.FS_CHANGE, path="/home/alice/.bashrc")
+    [finding] = check_threat(_obs(changed, poc_exit=0, poc_started=5.0)).evidence
+    assert finding.kind == "persistence" and "installed" not in finding.detail
+
+
+def test_a_library_cache_is_routine_but_running_a_file_from_it_is_not() -> None:
+    cache = "/home/alice/.cache"
+    kw = {"poc_exit": 0, "researcher_fs_noise": [cache]}
+    wrote = _ev(EventKind.FS_CHANGE, path=f"{cache}/.pwntools-cache-3.12/update")
+    assert check_threat(_obs(wrote, **kw)).outcome is ThreatOutcome.SAFE
+    ran = _ev(EventKind.EXEC, binary=f"{cache}/.pwntools-cache-3.12/update")
+    res = check_threat(_obs(wrote, ran, **kw))
+    assert res.outcome is ThreatOutcome.HOSTILE and res.evidence[0].kind == "dropper"
+
+
+def test_files_pip_installed_are_left_out_except_startup_hooks() -> None:
+    from pyre.lab.docker_runner import VENV, _is_package_file
+
+    def fs(path: str) -> Event:
+        return _ev(EventKind.FS_CHANGE, path=path)
+
+    assert _is_package_file(fs(f"{VENV}/lib/python3.12/site-packages/pwn/toplevel.py"))
+    assert not _is_package_file(fs(f"{VENV}/lib/python3.12/site-packages/x.pth"))
+    assert not _is_package_file(fs("/home/alice/.bashrc"))
+    assert not _is_package_file(_ev(EventKind.EXEC, binary=f"{VENV}/bin/python3"))

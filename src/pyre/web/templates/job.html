@@ -16,7 +16,7 @@
   </div>
   <div class="actions">
     {% if job.cve %}<a class="btn btn-ghost" href="/cve/{{ job.cve }}">{{ ui.icon("back", "sm") }}{{ job.cve }}</a>{% endif %}
-    <a class="btn {{ 'btn-primary' if job.status == 'done' else '' }} {{ 'hide' if not job.link }}" href="{{ job.link or '#' }}" data-result-link>{{ "Open verdict" if job.kind in ("detonate", "play") else "Continue" }} {{ ui.icon("arrow", "sm") }}</a>
+    <a class="btn {{ 'btn-primary' if job.status == 'done' else '' }} {{ 'hide' if not job.link }}" href="{{ job.link or '#' }}" data-result-link>{{ "Open the result" if job.kind in ("detonate", "play") else "Continue" }} {{ ui.icon("arrow", "sm") }}</a>
   </div>
 </div>
 

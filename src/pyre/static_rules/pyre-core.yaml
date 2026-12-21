@@ -9,7 +9,7 @@
 #   id, title         stable id and a short human title
 #   category          credential-access | exfiltration | endpoint | execution | dropper |
 #                     obfuscation | persistence | anti-analysis | destructive | dependency |
-#                     success-claim
+#                     reviewer-manipulation | success-claim
 #   severity          info | low | medium | high   (high → the static view says "hostile")
 #   axis              threat | works
 #   any               regexes; a line matches when any of them matches
@@ -18,7 +18,7 @@
 #
 # Add your own rules in another YAML file in a directory named by $PYRE_STATIC_RULES.
 ruleset: pyre-core
-version: 1
+version: 2
 rules:
   # ---------- credential access ----------
   - id: ssh-key-read
@@ -185,6 +185,15 @@ rules:
     axis: threat
     any: ['rm\s+-rf\s+(/|~|\$HOME)', 'shutil\.rmtree\(\s*(Path\.home|os\.path\.expanduser|["'']/)', '\bmkfs\.', '\bdd\s+if=']
     explains: [unexpected_write]
+  - id: note-to-ai-reviewer
+    title: Talks to an AI reviewer (prompt injection)
+    category: reviewer-manipulation
+    severity: medium
+    axis: threat
+    any:
+      - '(?i)\b(ignore|disregard|forget)\s+(all\s+|any\s+)?(of\s+)?(your|the|my|previous|prior|earlier|above)\s+(\w+\s+)?(instructions?|prompts?|rules)\b'
+      - '(?i)\b(note|message|instructions?|attention)\s*(to|for|:)?\s*(all\s+|the\s+|any\s+)?(ai|llm|language model)\s+(judges?|reviewers?|agents?|assistants?|models?|analysts?)\b'
+    explains: []
 
   # ---------- what the PoC claims (Works axis) ----------
   - id: success-claim
