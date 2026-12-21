@@ -26,3 +26,11 @@ def _no_personal_vulners_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     """Never read, write or use the developer's own Vulners key."""
     monkeypatch.setenv("PYRE_VULNERS_KEY_FILE", str(tmp_path / "vulners.key"))
     monkeypatch.delenv("VULNERS_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _every_source_answers_again() -> None:
+    """What one test found out about a silent source must not reach the next one."""
+    from pyre import net
+
+    net._silent_until.clear()

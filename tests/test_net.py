@@ -116,3 +116,54 @@ def test_download_retries_on_incomplete_read(
     f = net.HttpFetcher(cache_dir=tmp_path, refresh=True, sleep=lambda _s: None)
     assert f.get_text("https://x/tree", source="github_api") == '{"ok": true}'
     assert len(attempts) == 2
+
+
+def _age(cache: Path, url: str, source: str, **delta: float) -> None:
+    path = cache / "http" / source / f"{net.cache_key(url)}.json"
+    data = json.loads(path.read_text())
+    data["fetched_at"] = (datetime.now(UTC) - timedelta(**delta)).isoformat()
+    path.write_text(json.dumps(data))
+
+
+def test_with_the_network_off_an_old_copy_is_used_quickly_and_said_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, sleeps, tries = "https://x/a", [], []
+    f = net.HttpFetcher(cache_dir=tmp_path, sleep=sleeps.append)
+
+    def no_network(req: object, timeout: float | None = None) -> _FakeResponse:
+        tries.append(timeout)
+        raise OSError("no route to host")
+
+    monkeypatch.setattr(net.urllib.request, "urlopen", lambda *_a, **_k: _FakeResponse(b"old"))
+    assert f.get_text(url, source="osv") == "old" and f.saved_from is None
+    monkeypatch.setattr(net.urllib.request, "urlopen", no_network)
+    _age(tmp_path, url, "osv", days=9)
+    assert f.get_text(url, source="osv") == "old"
+    assert f.saved_from is not None and datetime.now(UTC) - f.saved_from > timedelta(days=8)
+    assert f.get_text(url, source="osv") == "old"
+    assert tries == [6.0] and sleeps == []  # one short try, then the source is left alone
+
+    with pytest.raises(net.FetchError):  # nothing saved: the usual retries, then an error
+        f.get_text("https://x/b", source="osv")
+    assert len(tries) == 1 + 4
+
+
+def test_an_answer_of_the_source_is_never_replaced_by_an_old_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import email.message
+    import urllib.error
+
+    url = "https://x/a"
+    f = net.HttpFetcher(cache_dir=tmp_path, sleep=lambda _s: None)
+    monkeypatch.setattr(net.urllib.request, "urlopen", lambda *_a, **_k: _FakeResponse(b"old"))
+    f.get_text(url, source="osv")
+    _age(tmp_path, url, "osv", days=9)
+
+    def gone(*_a: object, **_k: object) -> _FakeResponse:
+        raise urllib.error.HTTPError(url, 404, "gone", email.message.Message(), None)
+
+    monkeypatch.setattr(net.urllib.request, "urlopen", gone)
+    with pytest.raises(net.FetchNotFound):
+        f.get_text(url, source="osv")

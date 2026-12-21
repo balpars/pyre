@@ -33,6 +33,9 @@ from .errors import PyreError
 
 USER_AGENT = "pyre-research-tool/0.1"
 DEFAULT_TTL = timedelta(days=1)
+_QUICK_TIMEOUT_S = 6.0  # when an older copy can stand in
+_SILENT_S = 60.0  # how long a source that did not answer is not asked again
+_silent_until: dict[str, float] = {}  # shared by all fetchers: each page makes its own
 
 # Minimum time (s) between two requests to the same source. Looser with an API key.
 _MIN_INTERVAL: dict[str, float] = {
@@ -112,8 +115,11 @@ class HttpFetcher:
     ttl: timedelta = DEFAULT_TTL
     timeout: float = 30.0
     sleep: Any = time.sleep
+    # Set when a source did not answer and an older saved copy was used: the oldest one's date.
+    saved_from: datetime | None = None
     _last: dict[str, float] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    _call: threading.local = field(default_factory=threading.local)
 
     def get_text(self, url: str, *, source: str, headers: dict[str, str] | None = None) -> str:
         return self._cached(
@@ -135,18 +141,38 @@ class HttpFetcher:
                 check(text)
             return text
 
-        return self._cached(post_key(url, body), source, headers, send)
+        # No older copy for these: the answer depends on the user's key, and an error must show.
+        return self._cached(post_key(url, body), source, headers, send, old_ok=False)
 
     def _cached(
-        self, key: str, source: str, headers: dict[str, str] | None, load: Callable[[], str]
+        self,
+        key: str,
+        source: str,
+        headers: dict[str, str] | None,
+        load: Callable[[], str],
+        *,
+        old_ok: bool = True,
     ) -> str:
         path = self.cache_dir / "http" / source / f"{cache_key(key)}.json"
+        old = None
         if not self.refresh:
-            cached = _read_cache(path, self.ttl)
-            if cached is not None:
-                return cached
+            old = _read_cache(path)
+            if old is not None and datetime.now(UTC) - old[0] <= self.ttl:
+                return old[1]
+            old = old if old_ok else None
+        # With an older copy at hand, a source that does not answer costs one short try, and is
+        # then left alone for a while: PYRE has to stay usable with the network off (a demo).
+        if old is not None and _silent_until.get(source, 0.0) > time.monotonic():
+            return self._use_old(old)
         self._throttle(source, headers)
-        body = load()
+        self._call.quick = old is not None
+        try:
+            body = load()
+        except FetchError as exc:
+            if old is None or not (exc.status is None or exc.status >= 500):
+                raise
+            _silent_until[source] = time.monotonic() + _SILENT_S
+            return self._use_old(old)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(
@@ -158,6 +184,11 @@ class HttpFetcher:
         )
         tmp.replace(path)
         return body
+
+    def _use_old(self, old: tuple[datetime, str]) -> str:
+        with self._lock:
+            self.saved_from = min(self.saved_from or old[0], old[0])
+        return old[1]
 
     def _throttle(self, source: str, headers: dict[str, str] | None) -> None:
         keyed = any(k.lower() in {"apikey", "authorization", "x-api-key"} for k in (headers or {}))
@@ -197,16 +228,19 @@ class HttpFetcher:
         retry_429: bool = True,
     ) -> str:
         url = req.full_url
-        for attempt in range(self.retries + 1):
+        quick = getattr(self._call, "quick", False)
+        retries = 0 if quick else self.retries
+        timeout = min(self.timeout, _QUICK_TIMEOUT_S) if quick else self.timeout
+        for attempt in range(retries + 1):
             try:
-                with send(req, timeout=self.timeout) as resp:
+                with send(req, timeout=timeout) as resp:
                     raw: bytes = resp.read()
                 return raw.decode("utf-8", errors="replace")
             except urllib.error.HTTPError as exc:
                 if exc.code == 404:
                     raise FetchNotFound(f"{source}: not found ({url})", status=404) from exc
                 transient = exc.code >= 500 or (exc.code == 429 and retry_429)
-                if transient and attempt < self.retries:
+                if transient and attempt < retries:
                     self.sleep(2.0 * 2**attempt)
                     continue
                 raise FetchError(f"{source}: HTTP {exc.code} ({url})", status=exc.code) from exc
@@ -216,23 +250,22 @@ class HttpFetcher:
                 TimeoutError,
                 OSError,
             ) as exc:
-                if attempt < self.retries:
+                if attempt < retries:
                     self.sleep(2.0 * 2**attempt)
                     continue
                 raise FetchError(f"{source}: connection error: {exc} ({url})") from exc
         raise AssertionError("unreachable")  # pragma: no cover
 
 
-def _read_cache(path: Path, ttl: timedelta) -> str | None:
+def _read_cache(path: Path) -> tuple[datetime, str] | None:
+    """(when it was fetched, the body), however old."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         fetched = datetime.fromisoformat(data["fetched_at"])
     except (OSError, ValueError, KeyError):
         return None
-    if datetime.now(UTC) - fetched > ttl:
-        return None
     body = data.get("body")
-    return body if isinstance(body, str) else None
+    return (fetched, body) if isinstance(body, str) else None
 
 
 @dataclass

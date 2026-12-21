@@ -228,6 +228,7 @@ class CveContext(BaseModel):
     conflicts: list[str] = Field(default_factory=list)
     sources: dict[str, SourceStatus] = Field(default_factory=dict)
     gathered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    saved_from: datetime | None = None  # a source did not answer: this old copy was used
 
     @property
     def primary_product(self) -> str | None:
@@ -527,6 +528,7 @@ def gather(cve_id: str, fetcher: net.Fetcher, *, follow_related: bool = True) ->
         ctx.related = _related(cve, fetcher)
         if not ctx.sources.get("nvd_mentions"):
             ctx.sources["nvd_mentions"] = SourceStatus(status="ok")
+    ctx.saved_from = getattr(fetcher, "saved_from", None)
     return ctx
 
 

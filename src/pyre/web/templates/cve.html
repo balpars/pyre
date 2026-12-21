@@ -40,6 +40,9 @@
         <h2>{{ ui.icon("database") }}CVE context</h2>
         {% if ctx %}<div class="chips">{% for name, s in ctx.sources.items() %}<span class="chip {{ 'ok' if s.status == 'ok' else ('warn' if s.status == 'not_found' else 'bad') }}" title="{{ s.detail }}">{{ name }} · {{ s.status }}</span>{% endfor %}</div>{% endif %}
       </div>
+      {% if ctx and ctx.saved_from %}
+        <div class="callout info">{{ ui.icon("info") }}<div class="grow"><b>Saved data.</b> The CVE databases did not answer, so this is PYRE's own copy from {{ ctx.saved_from|when }}.</div></div>
+      {% endif %}
       {% if ctx_error %}
         <div class="callout bad">{{ ui.icon("alert") }}<div class="grow"><b>Could not gather CVE data.</b><pre>{{ ctx_error }}</pre></div></div>
       {% elif ctx %}
