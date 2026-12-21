@@ -22,7 +22,7 @@ from .. import corpus, verify
 from ..artifacts import PoC, Target
 from ..checks import check_exploit
 from ..errors import NotReadyError
-from ..events import EventSink, NullSink
+from ..events import EventSink, NullSink, ProgressNote
 from ..models import ExploitOutcome
 from ..runstore import new_run_id
 from ..target_builder import TargetPlan
@@ -167,6 +167,9 @@ def make_run_variant(
     def run_variant(tp: TargetPlan, variant: str) -> tuple[ExploitOutcome, str]:
         payload = verifier_payload(tp)
         run_id = new_run_id(f"verify-{tp.cve_id}-{variant}")
+        if sink is not None:
+            text = f"Checking the {variant} target with PYRE's own request (once per target)"
+            sink.emit(ProgressNote(run_id=run_id, text=text))
         poc = PoC(cve_id=tp.cve_id, ref=payload.ref, language="python")
         # The verifier run measures Works itself, so the exploit check must not short-circuit
         # on "target not verified" here.
@@ -201,6 +204,7 @@ def verify_cached(
     *,
     run_variant: verify.RunVariant | None = None,
     digests: dict[str, str] | None = None,
+    sink: EventSink | None = None,
 ) -> verify.VerificationResult:
     """Verification from the cache, or run it now and cache a definite result."""
     if not tp.verifiable:
@@ -212,7 +216,7 @@ def verify_cached(
     cached = _cache_file(cache_dir, tp, digests)
     if cached.is_file():
         return verify.VerificationResult.model_validate_json(cached.read_text(encoding="utf-8"))
-    result = verify.verify(tp, run_variant or make_run_variant(shell, cache_dir), digests=digests)
+    result = verify.verify(tp, run_variant or make_run_variant(shell, cache_dir, sink=sink), digests=digests)
     if result.status in ("verified", "contradicted"):  # UNKNOWN runs are retried next time
         if measured:  # the runs pulled any missing image: key on what was actually verified
             digests = image_digests(shell, tp)

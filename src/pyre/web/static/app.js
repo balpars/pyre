@@ -1221,6 +1221,9 @@ function followJob(box) {
         setStage(obj.stage);
         logLine(`› ${obj.stage.replace("_", " ")}`, "sys");
         return true;
+      case "note":
+        logLine(obj.text, "sys");
+        return true;
       case "telemetry":
         telemetry(obj.event);
         return true;

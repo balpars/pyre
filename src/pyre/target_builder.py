@@ -17,7 +17,7 @@ from importlib.resources.abc import Traversable
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import context, net, target_select
 from ._fixtures import load_fixture
@@ -186,6 +186,23 @@ class RecipeOverride(BaseModel):
         return self
 
 
+class FirstBoot(BaseModel):
+    """Where a slow first boot leaves its work (`lab/first_boot.py`)."""
+
+    data: dict[str, list[str]] = Field(min_length=1)  # service -> directories in it
+    # A line in the target's log that says the setup is finished. A service can answer requests
+    # before that, and a copy taken then would be half a setup. Empty: ready means finished.
+    done_log: str = ""
+
+    @field_validator("data")
+    @classmethod
+    def _plain_paths(cls, data: dict[str, list[str]]) -> dict[str, list[str]]:
+        for p in (p for paths in data.values() for p in paths):
+            if not re.fullmatch(r"(/[A-Za-z0-9_.-]+)+", p) or ".." in p.split("/"):
+                raise ValueError(f"first_boot.data needs plain absolute paths: {p!r}")
+        return data
+
+
 class CatalogEntry(BaseModel):
     service: str | None = None
     recipe: RecipeOverride | None = None
@@ -199,6 +216,8 @@ class CatalogEntry(BaseModel):
     protocol: Literal["http", "tcp"] = "http"
     readiness: Readiness = Field(default_factory=Readiness)
     service_binaries: list[str] = Field(default_factory=list)
+    # A target that sets itself up for minutes boots once; every run starts from its own copy.
+    first_boot: FirstBoot | None = None
     canaries: list[Canary] = Field(
         default_factory=lambda: [Canary(name="fs_root", path=f"{DEFAULT_CANARY_DIR}/canary.txt")]
     )

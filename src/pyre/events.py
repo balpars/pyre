@@ -50,6 +50,13 @@ class StageChanged(_Base):
     stage: Stage
 
 
+class ProgressNote(_Base):
+    """What a long step is doing, for the person watching (never evidence)."""
+
+    type: Literal["note"] = "note"
+    text: str
+
+
 class TelemetryObserved(_Base):
     type: Literal["telemetry"] = "telemetry"
     event: Event
@@ -72,7 +79,13 @@ class RunFailed(_Base):
 
 
 PipelineEvent = Annotated[
-    RunStarted | StageChanged | TelemetryObserved | PocExited | VerdictReady | RunFailed,
+    RunStarted
+    | StageChanged
+    | ProgressNote
+    | TelemetryObserved
+    | PocExited
+    | VerdictReady
+    | RunFailed,
     Field(discriminator="type"),
 ]
 _ADAPTER: TypeAdapter[PipelineEvent] = TypeAdapter(PipelineEvent)
@@ -97,6 +110,18 @@ class ListSink:
 
     def emit(self, event: PipelineEvent) -> None:
         self.events.append(event)
+
+
+class NotesOnly:
+    """Passes a side run's progress notes on to the run it belongs to, and nothing else."""
+
+    def __init__(self, out: EventSink, run_id: str) -> None:
+        self._out = out
+        self._run_id = run_id
+
+    def emit(self, event: PipelineEvent) -> None:
+        if isinstance(event, ProgressNote):
+            self._out.emit(event.model_copy(update={"run_id": self._run_id}))
 
 
 class JsonlSink:

@@ -42,10 +42,10 @@ from ..artifacts import (
     Target,
 )
 from ..errors import NotReadyError
-from ..events import EventSink, PocExited, TelemetryObserved
+from ..events import EventSink, PocExited, ProgressNote, TelemetryObserved
 from ..packages import PackageSet
 from ..target_builder import TargetPlan
-from . import researcher, tetragon
+from . import first_boot, researcher, tetragon
 from .compose import Variant
 from .honeytokens import HOME, generate
 from .network import LabError, LabNetwork, _must
@@ -200,6 +200,10 @@ class DockerRunner:
         tok = secrets.token_hex(4)
 
         # 1 prepare
+        data = first_boot.mounts(
+            self.shell, self.plan, self.variant, workdir=workdir, sleep=self.sleep,
+            say=lambda text: sink.emit(ProgressNote(run_id=run_id, text=text)),
+        )
         window_start = datetime.now(UTC)
         cur = tetragon.log_cursor(self.shell, self.tetragon_log)
         net = LabNetwork(
@@ -220,6 +224,7 @@ class DockerRunner:
                 workdir=workdir,
                 resolv=workdir / "net" / "resolv.conf",
                 subnet=str(net.subnet),
+                data=data,
             )
             project = f"pyre-{secrets.token_hex(4)}"
             base = ["docker", "compose", "-p", project, "-f", str(staged.path)]
@@ -334,6 +339,8 @@ class DockerRunner:
                 (raw_dir / "raw.json").write_text(raw.model_dump_json())
             finally:
                 self.shell.run([*base, "down", "-v"], timeout=180)
+                if data:
+                    first_boot.drop(self.shell, workdir)
 
         # 9 normalize
         flows = []

@@ -106,8 +106,10 @@ def stage_compose(
     workdir: Path,
     resolv: Path,
     subnet: str | None = None,
+    data: dict[str, dict[str, str]] | None = None,
 ) -> Staged:
-    """Write compose and build context to disk."""
+    """Write compose and build context to disk. `data`: {service: {host directory:
+    path in it}}, the run's copy of the saved first boot (`first_boot.mounts`)."""
     rw = render_compose(tp, variant, network=network, run_id=run_id, subnet=subnet)
     missing = missing_files(rw.compose, rw.files)
     if missing:
@@ -116,6 +118,8 @@ def stage_compose(
         # Same rules as LabNetwork.run: DNS at the gateway, IPv6 off.
         svc.setdefault("volumes", []).append(f"{resolv}:/etc/resolv.conf:ro")
         svc["sysctls"] = {"net.ipv6.conf.all.disable_ipv6": "1"}
+    for name, dirs in (data or {}).items():
+        rw.compose["services"][name]["volumes"] += [f"{host}:{path}" for host, path in dirs.items()]
     ctx_dir = workdir / f"target-{variant}"
     if ctx_dir.exists():
         shutil.rmtree(ctx_dir)
@@ -351,9 +355,12 @@ def up(
     With `keep=False`, everything is torn down when done (successful or not) and
     only the result is returned — a lifecycle check. `keep=True` is a persistent target.
     """
+    from . import first_boot  # it brings targets up with this module's helpers
+
     if tp.entry is None:
         raise LabError(f"{tp.cve_id}: no catalog entry")
     workdir = work_root / run_id
+    data = first_boot.mounts(shell, tp, variant, workdir=workdir, work_root=work_root, sleep=sleep)
     labels = {"pyre.run": run_id, "pyre.cve": tp.cve_id, "pyre.kind": "target"}
     subnet = allocate_subnet(shell)
     net = LabNetwork(
@@ -369,6 +376,7 @@ def up(
             workdir=workdir,
             resolv=workdir / "net" / "resolv.conf",
             subnet=subnet,
+            data=data,
         )
         compose_path = staged.path
         try:
@@ -404,6 +412,7 @@ def up(
                 ["docker", "compose", "-p", project, "-f", str(compose_path), "down", "-v"],
                 timeout=120,
             )
+            first_boot.drop(shell, workdir)
             raise
         if keep:
             net.detach()
@@ -412,6 +421,7 @@ def up(
                 ["docker", "compose", "-p", project, "-f", str(compose_path), "down", "-v"],
                 timeout=120,
             )
+            first_boot.drop(shell, workdir)
     return handle
 
 

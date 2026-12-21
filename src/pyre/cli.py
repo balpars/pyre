@@ -29,7 +29,14 @@ from . import pipeline
 from ._fixtures import list_fixtures as _list_fixtures
 from .artifacts import Event, Role
 from .errors import InputError, PyreError
-from .events import EventSink, NullSink, PipelineEvent, StageChanged, TelemetryObserved
+from .events import (
+    EventSink,
+    NullSink,
+    PipelineEvent,
+    ProgressNote,
+    StageChanged,
+    TelemetryObserved,
+)
 from .models import ExploitOutcome, ThreatOutcome, Verdict
 from .runstore import RunRecord, RunStore
 from .user_poc import UserPoc
@@ -931,6 +938,8 @@ class ConsoleSink:
     def emit(self, event: PipelineEvent) -> None:
         if isinstance(event, StageChanged):
             self._out.print(f"[dim]› {event.stage.value}[/]")
+        elif isinstance(event, ProgressNote):
+            self._out.print(f"[dim]  {escape(event.text)}[/]")
         elif isinstance(event, TelemetryObserved):
             e = event.event
             style = _ROLE_STYLE[e.role]

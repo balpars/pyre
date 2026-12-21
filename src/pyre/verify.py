@@ -59,11 +59,14 @@ class VerificationResult(BaseModel):
 
 def cache_key(tp: TargetPlan, digests: dict[str, str]) -> str:
     """(image digests, TargetSpec contents) — verification is refreshed when either changes."""
+    entry = tp.entry.model_dump(mode="json") if tp.entry else None
+    if entry is not None and entry.get("first_boot") is None:
+        entry.pop("first_boot", None)  # targets without one keep the keys they always had
     payload = {
         "cve": tp.cve_id,
         "variants": tp.variants,
         "config": tp.config_source,
-        "entry": tp.entry.model_dump(mode="json") if tp.entry else None,
+        "entry": entry,
         "digests": dict(sorted(digests.items())),
         "sample": _sample_digest(tp),
     }

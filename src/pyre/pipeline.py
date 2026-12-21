@@ -20,6 +20,7 @@ from .errors import PyreError
 from .events import (
     EventSink,
     FanoutSink,
+    NotesOnly,
     NullSink,
     RunFailed,
     RunStarted,
@@ -142,7 +143,7 @@ def _live(
         raise PyreError(f"target plan not ready: {'; '.join(plan.problems)}")
     shell = LocalShell()
     raw_root = store.root if store else Path("runs")
-    verification = verify_cached(plan, shell, raw_root)
+    verification = verify_cached(plan, shell, raw_root, sink=NotesOnly(out, run_id))
     target = Target(
         cve_id=plan.cve_id,
         kind="docker",
