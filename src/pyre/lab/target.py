@@ -340,6 +340,25 @@ def wait_ready(
     raise LabError(f"target not ready within {rd.timeout_s:.0f} s: {last}")
 
 
+def wait_setup_done(
+    shell: Shell, cid: str, tp: TargetPlan, *, sleep: Callable[[float], None] = time.sleep
+) -> None:
+    """Wait for the catalog's "setup finished" line. GitLab answers requests while it is still
+    running setup commands, on every start; inside the measured window they look like commands an
+    exploit ran."""
+    assert tp.entry is not None
+    line = tp.entry.first_boot.done_log if tp.entry.first_boot else ""
+    waited, timeout_s = 0.0, tp.entry.readiness.timeout_s
+    while line:
+        res = shell.run(["docker", "logs", cid], timeout=60)
+        if line in res.stdout or line in res.stderr:
+            return
+        if waited >= timeout_s:
+            raise LabError(f"the target's setup did not finish within {timeout_s:.0f} s")
+        sleep(2.0)
+        waited += 2.0
+
+
 def up(
     shell: Shell,
     tp: TargetPlan,
@@ -388,6 +407,7 @@ def up(
                 PROBE_IMAGE, ["sleep", "3600"], name="probe", extra=["--platform", "linux/amd64"]
             )
             ready = wait_ready(net, probe, ip, tp, sleep=sleep)
+            wait_setup_done(shell, cid, tp, sleep=sleep)
             canaries = plant_canaries(shell, cid, tp, workdir / "canary-staging", deps, sleep=sleep)
             handle = TargetHandle(
                 run_id=run_id,

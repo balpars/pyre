@@ -191,7 +191,8 @@ class FirstBoot(BaseModel):
 
     data: dict[str, list[str]] = Field(min_length=1)  # service -> directories in it
     # A line in the target's log that says the setup is finished. A service can answer requests
-    # before that, and a copy taken then would be half a setup. Empty: ready means finished.
+    # before that: a copy taken then would be half a setup, and setup commands running during a
+    # detonation look like the exploit's. Every start waits for it. Empty: ready means finished.
     done_log: str = ""
 
     @field_validator("data")

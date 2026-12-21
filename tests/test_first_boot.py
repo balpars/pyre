@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 import yaml
-from test_docker_runner import DockerSim
+from test_docker_runner import DockerSim, _detonate, _runner
 
 from pyre import net, target_builder, verify
 from pyre.events import ListSink, NotesOnly, ProgressNote, Stage, StageChanged, parse_event
-from pyre.lab import first_boot
+from pyre.lab import docker_runner, first_boot
 from pyre.lab import target as lab_target
 from pyre.lab.network import LabError
 from pyre.lab.shell import CommandResult
@@ -127,7 +127,7 @@ def test_a_failed_boot_saves_nothing_and_is_torn_down(
 def test_a_setup_that_never_finishes_is_an_error(
     plan: target_builder.TargetPlan, tmp_path: Path
 ) -> None:
-    with pytest.raises(LabError, match="first setup did not finish"):
+    with pytest.raises(LabError, match="setup did not finish"):
         _mounts(BootSim(slow=10_000), plan, tmp_path, "r1")
 
 
@@ -219,3 +219,16 @@ def test_a_side_run_passes_on_only_its_notes() -> None:
     sink.emit(ProgressNote(run_id="verify", text="booting"))
     assert [parse_event(e.model_dump_json()) for e in out.events] == out.events
     assert [(e.run_id, e.type) for e in out.events] == [("main", "note")]
+
+
+def test_every_run_waits_for_the_setup_before_the_poc(
+    plan: target_builder.TargetPlan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GitLab answers before its setup commands are over; in the measured window they are a HIT."""
+    monkeypatch.setattr(docker_runner, "WORK_ROOT", tmp_path / "work")
+    monkeypatch.setattr(first_boot, "mounts", lambda *_a, **_k: {})
+    sim = BootSim(slow=3)
+    _detonate(_runner(sim, plan, tmp_path, None), "pyre:null-poc")
+    assert sim.count("docker logs tgt-1") == 4
+    looks = [i for i, c in enumerate(sim.calls) if c == ["docker", "logs", "tgt-1"]]
+    assert looks[-1] < sim.index("tcpdump") < sim.index("-u alice")

@@ -34,6 +34,7 @@ from .target import (
     compose_up,
     stage_compose,
     wait_ready,
+    wait_setup_done,
 )
 
 BOOT_ROOT = Path("/var/lib/pyre/first-boot")
@@ -156,9 +157,7 @@ def make(
                     extra=["--platform", "linux/amd64"],
                 )
                 wait_ready(net, probe, net.ip_of(cid), tp, sleep=sleep)
-                _wait_done(
-                    shell, cid, tp.entry.first_boot.done_log, tp.entry.readiness.timeout_s, sleep
-                )
+                wait_setup_done(shell, cid, tp, sleep=sleep)
                 boxes = {staged.service: cid, **deps}
                 # the target first, so its database is still there while it shuts down
                 for box in boxes.values():
@@ -193,20 +192,6 @@ def _copy_out(shell: Shell, cid: str, path: str, dest: Path) -> CommandResult:
     that are not its own. (`docker cp` straight to a directory makes everything root's.)"""
     script = 'set -o pipefail; docker cp "$1" - | tar -xp --same-owner --numeric-owner -C "$2"'
     return shell.run(["bash", "-c", script, "pyre", f"{cid}:{path}", str(dest)], timeout=600)
-
-
-def _wait_done(
-    shell: Shell, cid: str, line: str, timeout_s: float, sleep: Callable[[float], None]
-) -> None:
-    waited = 0.0
-    while line:
-        res = shell.run(["docker", "logs", cid], timeout=60)
-        if line in res.stdout or line in res.stderr:
-            return
-        if waited >= timeout_s:
-            raise LabError(f"the target's first setup did not finish within {timeout_s:.0f} s")
-        sleep(5.0)
-        waited += 5.0
 
 
 def _drop_older(shell: Shell, saved: Path) -> None:

@@ -61,6 +61,7 @@ from .target import (
     plant_canaries,
     stage_compose,
     wait_ready,
+    wait_setup_done,
 )
 
 # PoCs that may run: the ones PYRE ships itself (testbed scenarios, the labeled real-CVE corpus
@@ -247,6 +248,7 @@ class DockerRunner:
                     extra=["--platform", "linux/amd64"],
                 )
                 wait_ready(net, probe, tip, self.plan, sleep=self.sleep)
+                wait_setup_done(self.shell, tcid, self.plan, sleep=self.sleep)
 
                 # 3 canary: before the capture, so planting a data canary (a database row) can
                 # never put the token in a flow
