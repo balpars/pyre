@@ -276,6 +276,7 @@
               {% for s in samples %}<option value="{{ s.id }}">Corpus · {{ s.id }}: {{ s.title }}</option>{% endfor %}
             </select>
           </div>
+          <div class="field mt-s"><label for="tries">Times (a fresh target each time)</label>{{ ui.tries_select("tries") }}</div>
           <button class="btn btn-primary mt-s" type="submit" {{ "disabled" if not can_detonate }}>{{ ui.icon("zap", "sm") }}Detonate</button>
         </form>
         {% endif %}
@@ -287,7 +288,7 @@
 
     <section class="card" id="own-poc">
       <div class="card-head"><h2>{{ ui.icon("upload") }}Run your own PoC</h2><span class="hint">lab only</span></div>
-      <p class="prose">Upload the PoC as you got it: its files, or one .zip / .tar.gz. It runs once, as an ordinary user in the researcher box (honeytokens, no internet, every destination sinkholed), never on this machine. The verdict says whether it hit the target and whether it went after you.</p>
+      <p class="prose">Upload the PoC as you got it: its files, or one .zip / .tar.gz. It runs as an ordinary user in the researcher box (honeytokens, no internet, every destination sinkholed), never on this machine. The verdict says whether it hit the target and whether it went after you. Some trojans do not act on every run, so try it more than once.</p>
       {% if detonating %}
         <a class="btn" href="/jobs/{{ detonating.id }}"><span class="spinner"></span>Watch live</a>
       {% else %}
@@ -310,6 +311,7 @@
         <div class="fields mt-s">
           <div class="field"><label for="poc-timeout">Timeout (s)</label>
             <input id="poc-timeout" name="timeout" type="number" min="5" max="600" value="60"></div>
+          <div class="field"><label for="poc-tries">Times</label>{{ ui.tries_select("poc-tries") }}</div>
           <div class="field grow"><label for="poc-listen">Callback ports (optional)</label>
             <input id="poc-listen" name="listen" type="text" maxlength="40" autocomplete="off" placeholder="4444"></div>
         </div>

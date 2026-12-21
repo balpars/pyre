@@ -352,8 +352,29 @@ class ResultRow:
     title: str = ""
     sample_id: str | None = None  # a sample PYRE ships: can be run from the table
     run: RunRecord | None = None
-    runs: int = 0
-    mixed: bool = False  # its runs did not all get the same verdict
+    all_runs: list[RunRecord] = field(default_factory=list)
+
+    @property
+    def runs(self) -> int:
+        return len(self.all_runs)
+
+    @property
+    def hits(self) -> int:
+        """Runs in which the exploit worked (some PoCs need luck or timing)."""
+        works = [r.verdict_report.exploit_result.outcome for r in self.all_runs]
+        return works.count(ExploitOutcome.HIT)
+
+    @property
+    def hostile(self) -> int:
+        """Runs in which the PoC attacked its runner (a trojan can wait, or act now and then)."""
+        threat = [r.verdict_report.threat_result.outcome for r in self.all_runs]
+        return threat.count(ThreatOutcome.HOSTILE)
+
+    @property
+    def hides(self) -> bool:
+        """The latest run looks clean, an earlier one did not."""
+        latest = self.run.verdict_report.threat_result.outcome if self.run else None
+        return self.hostile > 0 and latest is not ThreatOutcome.HOSTILE
 
     @property
     def because(self) -> list[tuple[str, Evidence]]:
@@ -375,8 +396,7 @@ def result_rows(records: list[RunRecord], samples: list[CorpusSample]) -> list[R
             by_ref.setdefault(r.poc.ref, []).append(r)
 
     def row(name: str, runs: list[RunRecord], **kw: Any) -> ResultRow:
-        mixed = len({r.verdict_report.verdict for r in runs}) > 1
-        return ResultRow(name, run=runs[0] if runs else None, runs=len(runs), mixed=mixed, **kw)
+        return ResultRow(name, run=runs[0] if runs else None, all_runs=runs, **kw)
 
     rows = [row(s.id, by_ref.pop(s.ref, []), title=s.title, sample_id=s.id) for s in samples]
     for ref, runs in by_ref.items():

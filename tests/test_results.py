@@ -47,7 +47,7 @@ def test_one_row_per_poc_with_its_latest_run(runs_dir: Path) -> None:  # noqa: F
     rows = result_rows([record, null, upload, old], load_samples("CVE-2021-41773"))
     assert [r.name for r in rows][-1] == "mine.py" and len(rows) == 7  # six samples + the upload
     row = next(r for r in rows if r.run and r.run.poc.ref == ref)
-    assert row.run is record and row.runs == 2 and row.mixed
+    assert row.run is record and row.runs == 2 and row.hits == 2 and not row.hides
     assert [axis for axis, _ in row.because] == ["works", "threat"]
     waiting = {r.name for r in rows if r.run is None}
     assert waiting == {"inert", "legit", "malicious", "near-miss", "prompt-injection"}
@@ -160,3 +160,28 @@ def test_pages_do_not_wait_for_a_lab_that_is_away(tmp_path: Path) -> None:
             break
         threading.Event().wait(0.01)
     assert vm.status().running
+
+
+def test_several_tries_and_a_trojan_that_was_quiet_the_last_time(
+    client: TestClient,  # noqa: F811
+    fake: FakeLab,  # noqa: F811
+    runs_dir: Path,  # noqa: F811
+) -> None:
+    fake.calls.clear()
+    job = _wait(client, _post(client, URL + "/run", {"sample": ["legit"], "tries": "3"}))
+    assert job.status == "done" and "3 times each" in job.title
+    assert len([c for c in fake.calls if c[0] == "run"]) == 3
+    data = {"sample": "legit", "tries": "3"}
+    job = _wait(client, _post(client, "/cve/CVE-2021-41773/detonate", data))
+    assert job.status == "done" and job.link == URL and "Try 3 of 3" in " ".join(job.lines)
+    for path, form in (("/results/run", {"sample": ["legit"]}), ("/detonate", {"sample": "legit"})):
+        bad = {"csrf": _csrf(client), "tries": "500", **form}
+        assert client.post("/cve/CVE-2021-41773" + path, data=bad).status_code == 400
+
+    store = RunStore(runs_dir)
+    loud = store.load_record(_corpus_run(runs_dir, "trojanized"))
+    calm_id = _corpus_run(runs_dir, "legit", ref=loud.poc.ref)  # same PoC, later run, no attack
+    calm = store.load_record(calm_id)
+    [row] = [r for r in result_rows([calm, loud], load_samples("CVE-2021-41773")) if r.run]
+    assert (row.runs, row.hits, row.hostile, row.hides) == (2, 2, 1, True)
+    assert "hostile in 1 of 2 runs" in client.get(URL).text

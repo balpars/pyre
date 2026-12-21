@@ -13,10 +13,10 @@ from ... import user_poc as user_poc_mod
 from ...endpoints import split_endpoints
 from ...errors import InputError, PyreError
 from ...poc_search import Selection, auto_select
-from ...runstore import RunRecord
 from ...sweep import SweepResult
 from ...user_poc import UserPoc
 from ..deps import WebCtx
+from ..detonate import MAX_TRIES, DetonationFailed, detonate_once
 from ..jobs import JobIO
 from ..labclient import (
     VARIANTS,
@@ -201,6 +201,7 @@ def register(app: FastAPI, w: WebCtx) -> None:
         *,
         sample: str | None = None,
         user_poc: UserPoc | None = None,
+        tries: int = 1,
     ) -> RedirectResponse:
         def work(io: JobIO) -> CommandResult:
             if declared:
@@ -210,27 +211,21 @@ def register(app: FastAPI, w: WebCtx) -> None:
                     f"Your PoC: {len(user_poc.files)} file(s), runs as `{user_poc.command}` "
                     "in the researcher box only."
                 )
-            res = lab.detonate(
-                cve_id, io.line, allowed_egress=declared, sample=sample, user_poc=user_poc
-            )
-            if not res.ok:
-                io.fail(lab_error(res))
-                return res
-            try:
-                rec = RunRecord.model_validate_json(res.stdout)
-            except ValidationError:
-                io.fail("The lab finished but its result could not be read.")
-                return CommandResult(1, res.stdout, res.stderr)
-            io.line("Copying run artifacts from the lab…")
-            exported = lab.export_run(rec.run_id)
-            if not exported.ok:
-                io.fail(f"Could not copy the run from the lab: {exported.stderr.strip()[-500:]}")
-                return CommandResult(1, "", exported.stderr)
-            local.import_run(exported.data, rec.run_id)
-            io.line(f"Saved run {rec.run_id}")
-            io.link(f"/runs/{rec.run_id}")
-            return res
+            for n in range(1, tries + 1):
+                if tries > 1:
+                    io.line(f"Try {n} of {tries}, on a fresh target")
+                try:
+                    rec = detonate_once(
+                        io, lab, local, cve_id, declared=declared, sample=sample, user_poc=user_poc
+                    )
+                except DetonationFailed as exc:
+                    io.fail(f"Try {n} of {tries}: {exc}" if tries > 1 else str(exc))
+                    return exc.result
+            io.link(f"/runs/{rec.run_id}" if tries == 1 else f"/cve/{cve_id}/results")
+            return CommandResult(0, "", "")
 
+        if tries > 1:
+            what += f" · {tries} times"
         job = jobs.start("detonate", f"Detonate {cve_id} · {what}", work, cve=cve_id)
         return to_job(job)
 
@@ -241,6 +236,7 @@ def register(app: FastAPI, w: WebCtx) -> None:
         csrf: str = Form(""),
         endpoints: str = Form(""),
         sample: str = Form(""),
+        tries: str = Form(""),
     ) -> RedirectResponse:
         check_csrf(request, csrf)
         cve_id = check_cve(cve)
@@ -248,9 +244,10 @@ def register(app: FastAPI, w: WebCtx) -> None:
         sample_id = sample.strip() or None
         if sample_id is not None and sample_id not in {s.id for s in local.corpus_samples(cve_id)}:
             raise InputError(f"unknown corpus sample for {cve_id}: {sample_id[:40]!r}")
+        count = int_field(tries, 1, 1, MAX_TRIES)
         require_vm()
         what = f"sample {sample_id}" if sample_id else "null PoC"
-        return detonation_job(cve_id, declared, what, sample=sample_id)
+        return detonation_job(cve_id, declared, what, sample=sample_id, tries=count)
 
     @app.post("/cve/{cve}/upload-poc")
     async def upload_poc(request: Request, cve: str) -> RedirectResponse:
@@ -277,6 +274,7 @@ def register(app: FastAPI, w: WebCtx) -> None:
         listen = [
             int_field(p, 0, 1, 65535) for p in str(form.get("listen", "")).replace(",", " ").split()
         ]
+        tries = int_field(form.get("tries"), 1, 1, MAX_TRIES)
         name = uploads[0][0] if len(uploads) == 1 else f"{len(uploads)} files"
         try:
             poc = UserPoc.build(
@@ -291,4 +289,4 @@ def register(app: FastAPI, w: WebCtx) -> None:
         except ValidationError as exc:
             raise InputError(f"your PoC: {exc.errors()[0]['msg']}") from exc
         require_vm()
-        return detonation_job(cve_id, declared, f"your PoC ({poc.name})", user_poc=poc)
+        return detonation_job(cve_id, declared, f"your PoC ({poc.name})", user_poc=poc, tries=tries)

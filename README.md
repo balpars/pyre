@@ -169,7 +169,11 @@ Once PYRE can build a target and prove it vulnerable, the same lab answers other
   (decoded or downloaded at run time).
 - **LLM judge panel and code review (optional).** Local models by default, cloud models only with your consent. They
   add notes next to the verdict and have to cite real events or source lines. They never change the verdict, since
-  a hostile PoC can try prompt injection too.
+  a hostile PoC can try prompt injection too. The `prompt-injection` sample does exactly that and stays TROJANIZED.
+- **PoCs side by side.** One table per CVE: each PoC with Works, Threat, the verdict and the evidence behind it. Run
+  several in one go, and each one more than once, because some exploits need luck and some trojans stay quiet on the
+  first run.
+- **Watch again.** A saved run plays back in the live view with no lab and no network.
 - **Verdict timeline and replay.** Every judging of a run is logged. Re-judge old runs with newer checks and see
   exactly what changed.
 - **Coverage.** No code is written per CVE. `pyre coverage` checks which CVEs PYRE can already test and which missing

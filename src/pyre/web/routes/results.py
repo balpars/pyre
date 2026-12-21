@@ -4,17 +4,16 @@ from __future__ import annotations
 
 from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse, Response
-from pydantic import ValidationError
 
 from ...errors import InputError
 from ...models import Verdict
-from ...runstore import RunRecord
 from ..deps import WebCtx
+from ..detonate import MAX_TRIES, DetonationFailed, detonate_once
 from ..jobs import JobIO
 from ..labclient import CommandResult, check_cve
-from ..views import lab_error, result_rows
+from ..views import int_field, result_rows
 
-MAX_BATCH = 20
+MAX_BATCH = 30  # detonations in one job
 
 
 def register(app: FastAPI, w: WebCtx) -> None:
@@ -54,35 +53,30 @@ def register(app: FastAPI, w: WebCtx) -> None:
         known = {s.id for s in local.corpus_samples(cve_id)}
         if not picked:
             raise InputError("Pick at least one PoC to run.")
-        if len(picked) > MAX_BATCH or not set(picked) <= known:
+        if not set(picked) <= known:
             raise InputError(f"unknown corpus sample for {cve_id}")
+        tries = int_field(form.get("tries"), 1, 1, MAX_TRIES)
+        if len(picked) * tries > MAX_BATCH:
+            raise InputError(f"That is more than {MAX_BATCH} detonations. Pick fewer PoCs or tries.")
         w.require_vm()
 
         def work(io: JobIO) -> CommandResult:
             failed: list[str] = []
-            for n, sample in enumerate(picked, 1):
-                io.line(f"PoC {n} of {len(picked)}: {sample}")
-                res = lab.detonate(cve_id, io.line, sample=sample)
-                problem = "" if res.ok else lab_error(res)
-                if not problem:
-                    try:
-                        rec = RunRecord.model_validate_json(res.stdout)
-                    except ValidationError:
-                        problem = "its result could not be read"
-                    else:
-                        exported = lab.export_run(rec.run_id)
-                        if exported.ok:
-                            local.import_run(exported.data, rec.run_id)
-                            io.line(f"Saved run {rec.run_id}")
-                        else:
-                            problem = "its run could not be copied from the lab"
-                if problem:
-                    failed.append(sample)
-                    io.line(f"{sample} failed: {problem}")
+            todo = [(sample, n) for sample in picked for n in range(1, tries + 1)]
+            for i, (sample, n) in enumerate(todo, 1):
+                again = f", try {n} of {tries}" if tries > 1 else ""
+                io.line(f"Run {i} of {len(todo)}: {sample}{again}")
+                try:
+                    detonate_once(io, lab, local, cve_id, sample=sample)
+                except DetonationFailed as exc:
+                    failed.append(sample + again)
+                    io.line(f"{sample} failed: {exc}")
             io.link(f"/cve/{cve_id}/results")
             if failed:
-                io.fail(f"{len(failed)} of {len(picked)} did not finish: {', '.join(failed)}")
+                io.fail(f"{len(failed)} of {len(todo)} did not finish: {', '.join(failed)}")
             return CommandResult(1 if failed else 0, "", "")
 
         title = f"Detonate {cve_id} · {len(picked)} PoC{'s' if len(picked) != 1 else ''}"
+        if tries > 1:
+            title += f", {tries} times each"
         return w.to_job(jobs.start("detonate", title, work, cve=cve_id))
