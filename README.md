@@ -202,6 +202,8 @@ test run too. `sudo pyre lab-check` re-runs everything proven so far on your own
 
 - The PoC is treated as hostile. The researcher box drops every capability, has no `docker.sock` and no host mounts,
   and runs with memory, CPU and process limits. Everything is torn down after each run.
+- A target that takes minutes to set itself up (GitLab) does it once, before any PoC is near it. Every run then starts
+  from its own copy of that clean state, and the copy is deleted with the run.
 - Nothing reaches the internet. The sinkhole answers everything.
 - PYRE's own samples only touch PYRE's canaries and honeytokens, and only send data to sinkholed TEST-NET-3
   addresses.
