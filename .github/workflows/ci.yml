@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - run: sudo apt-get update -q && sudo apt-get install -qy qemu-utils e2fsprogs  # lab image check
       - run: pip install -e ".[dev,web]"
       - run: pytest -q tests
       - run: ruff check src tests

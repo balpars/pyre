@@ -5,7 +5,7 @@
 #
 #   bash lab/image/build.sh            # macOS on Apple Silicon -> dist/lab-image/pyre-lab-arm64-<date>.qcow2
 #
-# Needs Lima 2.x and qemu-img (`brew install qemu`). The image is built from the committed tree
+# Needs Lima 2.x, qemu-img and debugfs (`brew install qemu e2fsprogs`). The image is built from the committed tree
 # (`git archive HEAD`), so local-only files (corpus-local/, runs/) never go into it.
 set -euo pipefail
 
@@ -21,6 +21,8 @@ case "$(uname -s)/$(uname -m)" in
 esac
 command -v limactl >/dev/null || { echo "build.sh: Lima is not installed" >&2; exit 1; }
 command -v qemu-img >/dev/null || { echo "build.sh: qemu-img is missing (brew install qemu)" >&2; exit 1; }
+PATH="$PATH:/opt/homebrew/opt/e2fsprogs/sbin:/usr/sbin:/sbin"
+command -v debugfs >/dev/null || { echo "build.sh: debugfs is missing (brew install e2fsprogs)" >&2; exit 1; }
 cd "$ROOT"
 [[ -z "$(git status --porcelain -- lab pyproject.toml)" ]] \
   || { echo "build.sh: commit lab/ and pyproject.toml first (the image is built from HEAD)" >&2; exit 1; }
@@ -67,28 +69,13 @@ done
 
 log "Convert to a compressed qcow2: $OUT/$FILE"
 qemu-img convert -p -O qcow2 -c -o compression_type=zstd "$HOME/.lima/$NAME/disk" "$OUT/$FILE"
-log "Check the image holds nothing of this machine or its user"
-# The patterns stay on this machine: they are only searched for, never written anywhere.
-RAW="$OUT/.scan.raw"
-qemu-img convert -O raw "$OUT/$FILE" "$RAW"
-PATTERNS=("/home/$USER" "$USER.linux" "$USER.guest" "/Users/$USER" "$(hostname -s)")
-EMAIL=$(git config user.email || true); [[ -n "$EMAIL" ]] && PATTERNS+=("$EMAIL")
-for pub in "$HOME"/.lima/_config/user.pub "$HOME"/.ssh/*.pub; do
-  [[ -f "$pub" ]] && PATTERNS+=("$(cut -d' ' -f2 "$pub" | cut -c1-40)")
-done
-FOUND=0
-for pat in "${PATTERNS[@]}"; do
-  [[ ${#pat} -ge 6 ]] || continue
-  if LC_ALL=C grep -a -q -F -- "$pat" "$RAW"; then echo "found on the image: a ${#pat}-character pattern (${pat:0:4}...)"; FOUND=1; fi
-done
-rm -f "$RAW"
-if [[ $FOUND -ne 0 ]]; then
-  rm -f "$OUT/$FILE"
-  echo "build.sh: the image still holds data of this machine; not keeping it" >&2
+log "Check the image holds no credentials and nothing of this machine or its user"
+if ! python3 -I "$ROOT/lab/image/check_image.py" "$OUT/$FILE"; then
+  rm -f -- "${OUT:?}/${FILE:?}"
+  echo "build.sh: the image did not pass the check; not keeping it" >&2
   limactl delete --force "$NAME" >/dev/null
   exit 1
 fi
-echo "nothing found"
 ( cd "$OUT" && shasum -a 256 "$FILE" > "$FILE.sha256" )
 SIZE=$(stat -f %z "$OUT/$FILE" 2>/dev/null || stat -c %s "$OUT/$FILE")
 limactl delete --force "$NAME" >/dev/null
@@ -96,6 +83,7 @@ limactl delete --force "$NAME" >/dev/null
 log "Done"
 cat "$OUT/$FILE.sha256"
 printf 'size: %s bytes, commit %s\n' "$SIZE" "$COMMIT"
+echo "To publish it: bash lab/image/publish.sh $OUT/$FILE <tag>"
 echo "Entry for lab/image/images.yaml:"
 printf '  %s:\n    file: %s\n    sha256: %s\n    size: %s\n    commit: %s\n' \
   "$ARCH" "$FILE" "$(cut -d' ' -f1 "$OUT/$FILE.sha256")" "$SIZE" "$COMMIT"
