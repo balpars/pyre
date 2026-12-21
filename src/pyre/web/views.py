@@ -17,6 +17,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from ..artifacts import Event, Observation
 from ..corpus import CorpusSample
 from ..errors import InputError
+from ..events import PipelineEvent, RunStarted
 from ..lab.ctf_run import Machine
 from ..lab.doctor import DoctorReport
 from ..lab.isolation import IsolationReport, host_checks, local_machine_id
@@ -387,6 +388,23 @@ def result_rows(records: list[RunRecord], samples: list[CorpusSample]) -> list[R
 def merged_timeline(obs: Observation | None, live: list[Event]) -> list[Event]:
     events = obs.events if obs is not None else live
     return sorted(events, key=lambda e: e.ts)
+
+
+MAX_REPLAY_WAIT_S = 3.0
+
+
+def replay_steps(events: list[PipelineEvent]) -> list[tuple[float, str]]:
+    """A saved run as (seconds to wait, event line) for the live view: the pauses the run had,
+    each cut to MAX_REPLAY_WAIT_S (a target that took minutes to boot does not take them again)."""
+    out: list[tuple[float, str]] = []
+    last: datetime | None = None
+    for e in events:
+        wait = (e.ts - last).total_seconds() if last else 0.0
+        last = e.ts
+        if isinstance(e, RunStarted):
+            e = e.model_copy(update={"mode": "replay"})
+        out.append((min(max(wait, 0.0), MAX_REPLAY_WAIT_S), e.model_dump_json()))
+    return out
 
 
 def fmt_when(value: datetime | float | None) -> str:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections import Counter
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -26,6 +27,7 @@ from ..views import (
     NULL_POC_REF,
     lab_error,
     merged_timeline,
+    replay_steps,
     sorted_evidence,
     verdict_quadrant,
 )
@@ -76,6 +78,7 @@ def register(app: FastAPI, w: WebCtx) -> None:
                 "replay": replay,
                 "obs": obs,
                 "timeline": merged_timeline(obs, live),
+                "can_play": bool(live) and saved.mode == "live",
                 "judgments": list(reversed(judgments)),
                 "quad": verdict_quadrant(rec.verdict_report),
                 "evidence": sorted_evidence(rec.verdict_report),
@@ -110,6 +113,27 @@ def register(app: FastAPI, w: WebCtx) -> None:
     @app.get("/runs/{run_id}/replay")
     def run_replay(request: Request, run_id: str) -> Response:
         return run_view(request, run_id, replay=True)
+
+    @app.post("/runs/{run_id}/play")
+    def run_play(request: Request, run_id: str, csrf: str = Form("")) -> RedirectResponse:
+        """The saved run once more in the live view. Needs no lab and no network: the events come
+        from the run's own file, at the pace they had, with long waits cut short."""
+        check_csrf(request, csrf)
+        rid = check_run_id(run_id)
+        rec = local.record(rid)
+        steps = replay_steps(local.events(rid))
+        if not steps:
+            raise InputError("This run has no saved events to play.")
+
+        def work(io: JobIO) -> CommandResult:
+            for wait, line in steps:
+                time.sleep(wait)
+                io.line(line)
+            io.link(f"/runs/{rid}")
+            return CommandResult(0, "", "")
+
+        what = rec.poc.name or rec.poc.ref
+        return to_job(jobs.start("play", f"Replay {rec.cve_id} · {what}", work, cve=rec.cve_id))
 
     @app.get("/runs/{run_id}/raw/{name}")
     def run_raw(run_id: str, name: str) -> FileResponse:

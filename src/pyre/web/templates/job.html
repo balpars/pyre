@@ -16,7 +16,7 @@
   </div>
   <div class="actions">
     {% if job.cve %}<a class="btn btn-ghost" href="/cve/{{ job.cve }}">{{ ui.icon("back", "sm") }}{{ job.cve }}</a>{% endif %}
-    <a class="btn {{ 'btn-primary' if job.status == 'done' else '' }} {{ 'hide' if not job.link }}" href="{{ job.link or '#' }}" data-result-link>{{ "Open verdict" if job.kind == "detonate" else "Continue" }} {{ ui.icon("arrow", "sm") }}</a>
+    <a class="btn {{ 'btn-primary' if job.status == 'done' else '' }} {{ 'hide' if not job.link }}" href="{{ job.link or '#' }}" data-result-link>{{ "Open verdict" if job.kind in ("detonate", "play") else "Continue" }} {{ ui.icon("arrow", "sm") }}</a>
   </div>
 </div>
 
@@ -28,7 +28,10 @@
 
   <div class="callout bad {{ 'hide' if not job.error }}" data-error>{{ ui.icon("alert") }}<div class="grow"><b>Failed.</b><pre data-error-text>{{ job.error or "" }}</pre></div></div>
 
-  {% if job.kind == "detonate" %}
+  {% if job.kind == "play" %}
+  <div class="callout info">{{ ui.icon("replay") }}<div class="grow"><b>Replay of a saved run.</b> Nothing is running in the lab. These are the events of the real detonation, with long waits cut short.</div></div>
+  {% endif %}
+  {% if job.kind in ("detonate", "play") %}
   <section class="card mt">
     <div class="card-head"><h2>{{ ui.icon("zap") }}Lifecycle</h2><span class="hint mono" data-run-id></span></div>
     <div class="stages">
@@ -97,7 +100,7 @@
   {% if report %}<section class="card mt"><div class="card-head"><h2>{{ ui.icon("shield") }}Lab check</h2></div>{{ ui.doctor_grid(report) }}</section>{% endif %}
 
   <section class="card mt">
-    <div class="card-head"><h2>{{ ui.icon("terminal") }}Output</h2><span class="hint">{{ "lab lifecycle log" if job.kind == "detonate" else "command output" }}</span></div>
+    <div class="card-head"><h2>{{ ui.icon("terminal") }}Output</h2><span class="hint">{{ "lab lifecycle log" if job.kind in ("detonate", "play") else "command output" }}</span></div>
     <pre class="console" data-log></pre>
   </section>
 </div>

@@ -89,3 +89,73 @@ def test_only_known_samples_are_run(
     res = client.post(URL + "/run", data={"csrf": _csrf(client), "sample": sample})
     assert res.status_code == 400
     assert not [c for c in fake.calls if c[0] == "run"]
+
+
+def test_a_saved_run_plays_again_without_the_lab(
+    client: TestClient,  # noqa: F811
+    fake: FakeLab,  # noqa: F811
+    runs_dir: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pyre.events import RunStarted, Stage, StageChanged, TelemetryObserved, VerdictReady
+    from pyre.web.routes import runs as runs_routes
+
+    waits: list[float] = []
+    monkeypatch.setattr(runs_routes.time, "sleep", waits.append)
+    run_id = _corpus_run(runs_dir, "trojanized")
+    assert "Watch again" not in client.get(f"/runs/{run_id}").text  # no events, nothing to play
+    data = {"csrf": _csrf(client)}
+    assert client.post(f"/runs/{run_id}/play", data=data).status_code == 400
+
+    store = RunStore(runs_dir)
+    t0 = datetime(2026, 12, 1, tzinfo=UTC)
+    event = store.load_observation(run_id).events[0]
+    report = store.load_record(run_id).verdict_report
+    events = [
+        RunStarted(run_id=run_id, ts=t0, cve_id="CVE-2021-41773", mode="live"),
+        StageChanged(run_id=run_id, ts=t0 + timedelta(seconds=1), stage=Stage.DETONATE),
+        TelemetryObserved(run_id=run_id, ts=t0 + timedelta(minutes=5), event=event),
+        VerdictReady(run_id=run_id, ts=t0 + timedelta(minutes=5), verdict_report=report),
+    ]
+    path = store.run_dir(run_id) / "events.jsonl"
+    path.write_text("".join(e.model_dump_json() + "\n" for e in events))
+
+    assert "Watch again" in client.get(f"/runs/{run_id}").text
+    fake.calls.clear()
+    job = _wait(client, _post(client, f"/runs/{run_id}/play"))
+    assert job.status == "done" and job.link == f"/runs/{run_id}"
+    assert waits == [0.0, 1.0, 3.0, 0.0]  # the pauses of the run, long ones cut short
+    assert '"mode":"replay"' in job.lines[0] and "TROJANIZED" in job.lines[-1]
+    assert not [c for c in fake.calls if c[0] == "run"]
+    assert "Replay of a saved run" in client.get(f"/jobs/{job.id}").text
+
+
+def test_pages_do_not_wait_for_a_lab_that_is_away(tmp_path: Path) -> None:
+    import threading
+
+    from pyre.web.labclient import CommandResult, LabVm
+    from pyre.web.labconn import LabConfig, LabSettings
+
+    settings = LabSettings(LabConfig(kind="ssh", host="root@192.0.2.1"), path=tmp_path / "lab.yaml")
+    release, asked = threading.Event(), threading.Event()
+    calls: list[list[str]] = []
+
+    def runner(argv: list[str], **_kw: object) -> CommandResult:
+        calls.append(argv)
+        if len(calls) > 1:
+            asked.set()
+            release.wait(5)
+            return CommandResult(0, "", "")
+        return CommandResult(255, "", "timed out")
+
+    vm = LabVm(runner=runner, settings=settings, cache_s=0.001)  # type: ignore[arg-type]
+    assert vm.status().status == "unreachable" and "ConnectTimeout=3" in calls[0]
+    threading.Event().wait(0.02)
+    assert vm.status().status == "unreachable"  # the last answer, at once
+    assert asked.wait(5)  # while another thread asks again
+    release.set()
+    for _ in range(200):
+        if vm.status().running:
+            break
+        threading.Event().wait(0.01)
+    assert vm.status().running

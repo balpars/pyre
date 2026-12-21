@@ -34,6 +34,7 @@
       </dl>
       <div class="actions mt">
         {% if not replay %}<a class="btn btn-sm" href="/runs/{{ rec.run_id }}/replay" title="Judge the saved observation again with the current checks">{{ ui.icon("replay", "sm") }}Replay with current checks</a>{% endif %}
+        {% if can_play and not replay %}<form method="post" action="/runs/{{ rec.run_id }}/play" data-busy="Starting…">{{ ui.csrf_field(csrf) }}<button class="btn btn-sm" type="submit" title="Watch the saved run again in the live view. Needs no lab and no network.">{{ ui.icon("play", "sm") }}Watch again</button></form>{% endif %}
         <a class="btn btn-sm btn-ghost" href="/cve/{{ rec.cve_id|upper }}">{{ ui.icon("back", "sm") }}CVE workspace</a>
       </div>
     </div>

@@ -468,6 +468,9 @@ class Step:
     timeout: float
 
 
+PROBE_TIMEOUT_S = 3  # "is the lab there?", asked while a page loads
+
+
 class LabVm:
     """Whether the lab is up. A Lima VM: status and start via `limactl` on this machine. A lab
     over ssh: whether ssh gets through (the user starts that machine). Code sync via
@@ -504,14 +507,25 @@ class LabVm:
     def status(self) -> VmStatus:
         with self._lock:
             if self._cached:
-                age = time.monotonic() - self._cached[0]
+                at, known = self._cached
+                away = known.status == "unreachable"
                 # An unreachable ssh host costs a connect timeout per check: ask less often.
-                ttl = self.cache_s * (3 if self._cached[1].status == "unreachable" else 1)
-                if age < ttl:
-                    return self._cached[1]
+                if time.monotonic() - at < self.cache_s * (3 if away else 1):
+                    return known
+                if away and self.cache_s:
+                    # Pages must not wait for a lab that is away (a demo with the network off):
+                    # they show the last answer while one thread asks again.
+                    self._cached = (time.monotonic(), known)
+                    threading.Thread(target=self._ask, daemon=True).start()
+                    return known
+        return self._ask()
+
+    def _ask(self) -> VmStatus:
         conn = self.conn
         if conn.remote:
-            res = self.runner([*conn.ssh(), conn.host, "true"], timeout=15)
+            ssh, *opts = conn.ssh()
+            probe = [ssh, "-o", f"ConnectTimeout={PROBE_TIMEOUT_S}", *opts, conn.host, "true"]
+            res = self.runner(probe, timeout=15)
             st = (
                 VmStatus("Running", remote=True)
                 if res.ok
@@ -521,7 +535,8 @@ class LabVm:
             res = self.runner(["limactl", "list", "--json", self.name], timeout=15)
             st = _parse_vm_status(res, self.name)
         with self._lock:
-            self._cached = (time.monotonic(), st)
+            if self.conn == conn:  # not an answer about a lab the user has since switched from
+                self._cached = (time.monotonic(), st)
         return st
 
     def forget(self) -> None:

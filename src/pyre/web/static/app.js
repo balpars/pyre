@@ -1290,7 +1290,7 @@ function followJob(box) {
     if (data.status === "done" && data.link) {
       // Let the verdict reveal finish before opening the verdict page.
       setTimeout(() => { window.location.href = data.link; }, Math.max(1200, revealUntil - Date.now()));
-    } else if (box.dataset.kind !== "detonate") {
+    } else if (!["detonate", "play"].includes(box.dataset.kind)) {
       // Results (lab check grid, target details) are rendered by the server.
       setTimeout(() => window.location.reload(), 600);
     }
