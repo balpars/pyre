@@ -21,12 +21,14 @@ from __future__ import annotations
 
 import hashlib
 import io
+import lzma
 import re
 import tarfile
 import tomllib
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -53,6 +55,7 @@ MAX_REQUIREMENTS = 40  # what one PoC may ask for
 MAX_PACKAGES = 120  # with everything those need
 MAX_FILE_BYTES = 80 * 1024 * 1024
 MAX_TOTAL_BYTES = 300 * 1024 * 1024
+MAX_UNPACKED_BYTES = 1024 * 1024 * 1024  # of a source package, while its metadata is read
 _ROUNDS = 8
 _AT_ONCE = 8  # requests to PyPI in parallel
 _FILE_HOST = "files.pythonhosted.org"
@@ -263,6 +266,7 @@ class _Resolver:
         self._projects: dict[str, dict[str, Any] | None] = {}
         self._picks: dict[tuple[str, str], _Pick] = {}
         self.builds: list[Requirement] = []
+        self._source_bytes = 0
 
     def resolve(self, roots: list[Requirement]) -> dict[str, _Pick]:
         """The newest release of each package that satisfies everyone who asks for it. Like pip,
@@ -349,10 +353,17 @@ class _Resolver:
             if str(latest.get("version")) != str(version):
                 info = self.index.release(name, str(version)).get("info") or {}
             return _Pick(version, file, _requirements(info.get("requires_dist") or []))
+        self._source_bytes += int(file["size"])  # downloaded now, before the total is known
+        if self._source_bytes > MAX_TOTAL_BYTES:
+            raise InputError(f"the PoC's packages are over the {_mb(MAX_TOTAL_BYTES)} MB limit")
         data = self.index.file(file["url"], file["digests"]["sha256"], int(file["size"]))
         needs, build = read_sdist(file["filename"], data)
         self.builds += build
         return _Pick(version, file, needs, data)
+
+
+def _mb(size: int) -> int:
+    return size // (1024 * 1024)
 
 
 def _spec(wanted: list[Requirement]) -> SpecifierSet:
@@ -434,9 +445,23 @@ def read_sdist(filename: str, data: bytes) -> tuple[list[Requirement], list[Requ
         system = tomllib.loads(texts.get("pyproject.toml", "")).get("build-system") or {}
         if isinstance(system.get("requires"), list):
             build = [str(r) for r in system["requires"]]
-    except (tomllib.TOMLDecodeError, AttributeError):
+    except (tomllib.TOMLDecodeError, AttributeError, RecursionError):
         pass
     return needs, [r for r in _requirements(build) if not r.url]
+
+
+# What the standard library raises on a broken (or deliberately broken) archive.
+_BAD_ARCHIVE = (
+    tarfile.TarError,
+    zipfile.BadZipFile,
+    OSError,
+    EOFError,
+    RuntimeError,  # an encrypted zip
+    NotImplementedError,
+    ValueError,
+    zlib.error,
+    lzma.LZMAError,
+)
 
 
 def _sdist_texts(filename: str, data: bytes) -> dict[str, str]:
@@ -461,11 +486,13 @@ def _sdist_texts(filename: str, data: bytes) -> dict[str, str]:
         else:
             with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tf:
                 for m in tf:
+                    if m.offset_data + m.size > MAX_UNPACKED_BYTES:
+                        break  # a small file that unpacks to something huge: read no further
                     if m.isreg() and m.size <= limit and (key := wanted(m.name)):
                         fh = tf.extractfile(m)
                         if fh is not None:
                             out.setdefault(key, fh.read().decode(errors="replace"))
-    except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError):
+    except _BAD_ARCHIVE:
         pass  # pip in the box says what is wrong with it
     return {k: v.replace("\r\n", "\n") for k, v in out.items()}
 
@@ -509,8 +536,7 @@ def collect(
     total = sum(int(p.file["size"]) for _, p in chosen.values())
     if total > MAX_TOTAL_BYTES:
         raise InputError(
-            f"the PoC's packages are {total // (1024 * 1024)} MB, over the "
-            f"{MAX_TOTAL_BYTES // (1024 * 1024)} MB limit"
+            f"the PoC's packages are {_mb(total)} MB, over the {_mb(MAX_TOTAL_BYTES)} MB limit"
         )
 
     def fetch(item: tuple[str, tuple[str, _Pick]]) -> PackageFile:

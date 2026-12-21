@@ -222,3 +222,33 @@ def test_files_come_only_from_pypi_and_must_match_their_checksum() -> None:
     ):
         with pytest.raises(net.FetchError, match="outside"):
             pypi.file(bad, good, 4)
+
+
+def test_a_source_package_made_to_waste_time_or_crash_the_reader(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for name, body in (("x-1/big", b"0" * 5000), ("x-1/PKG-INFO", b"Requires-Dist: six\n")):
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            tf.addfile(info, io.BytesIO(body))
+    assert [r.name for r in packages.read_sdist("x-1.tar.gz", buf.getvalue())[0]] == ["six"]
+    monkeypatch.setattr(packages, "MAX_UNPACKED_BYTES", 4000)
+    assert packages.read_sdist("x-1.tar.gz", buf.getvalue())[0] == []
+
+    deep = _sdist("x", "1", {"pyproject.toml": "a = " + "[" * 100_000})
+    assert [r.name for r in packages.read_sdist("x-1.tar.gz", deep)[1]] == ["setuptools", "wheel"]
+    for junk in (deep[: len(deep) // 2], b"PK\x03\x04junk", b"\xfd7zXZ\x00junk", b""):
+        packages.read_sdist("x-1.tar.gz", junk)
+        packages.read_sdist("x-1.zip", junk)
+
+
+def test_source_packages_count_against_the_total_while_choosing(
+    index: FakeIndex, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("one", "two"):
+        index.add(name, "1.0", sdist=_sdist(name, "1.0", {"PKG-INFO": "Name: x\n"}))
+    monkeypatch.setattr(packages, "MAX_TOTAL_BYTES", 150)
+    with pytest.raises(InputError, match="limit"):
+        packages.collect(["one", "two"], index)
