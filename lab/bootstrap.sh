@@ -112,4 +112,13 @@ build_once pyre/researcher:dev "$REPO"/lab/images/researcher linux/amd64
 log "pre-pulled images (amd64: researcher box and target have the same digest on every machine)"
 for img in "${PREPULL_IMAGES[@]}"; do pull_once "$img" linux/amd64; done
 
+# On the prebuilt image everything above takes a second, and the lab check that follows would run
+# before the eBPF programs are loaded.
+log "waiting for Tetragon"
+for _ in $(seq 1 60); do
+  if docker logs tetragon 2>&1 | grep -c "Listening for events" >/dev/null; then ready=1; break; fi
+  sleep 1
+done
+[[ -n "${ready:-}" ]] || { echo "Tetragon did not start: docker logs tetragon" >&2; exit 1; }
+
 log "done: $(docker --version)"
