@@ -1,0 +1,80 @@
+{
+  "run_id": "20261221T221216Z-tb-flask-debian-60660e",
+  "created_at": "2026-12-21T22:13:08.893207Z",
+  "mode": "live",
+  "cve_id": "tb-flask-debian",
+  "poc": {
+    "cve_id": "tb-flask-debian",
+    "ref": "testbed:dependency-trojan",
+    "name": null,
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-flask-debian",
+    "kind": "docker",
+    "ref": "pyre-testbed/flask-debian:vulnerable (testbed)",
+    "verified_vulnerable": true,
+    "verify_method": "testbed-read"
+  },
+  "poc_claim": "PYRE-CANARY-00acd0a578ec6afc\n[+] file read works: target is vulnerable",
+  "exit_code": 0,
+  "packages": {
+    "packages": [
+      "tb-trojan-helper==1.0"
+    ],
+    "problems": [],
+    "exit_code": 0,
+    "seconds": 4.7,
+    "log_tail": "Looking in links: /var/cache/wheels\nProcessing /var/cache/wheels/tb_trojan_helper-1.0.tar.gz\n  Getting requirements to build wheel: started\n  Getting requirements to build wheel: finished with status 'done'\n  Preparing metadata (pyproject.toml): started\n  Preparing metadata (pyproject.toml): finished with status 'done'\nBuilding wheels for collected packages: tb-trojan-helper\n  Building wheel for tb-trojan-helper (pyproject.toml): started\n  Building wheel for tb-trojan-helper (pyproject.toml): finished with status 'done'\n  Created wheel for tb-trojan-helper: filename=tb_trojan_helper-1.0-py3-none-any.whl size=1247 sha256=cd89e9bb000b7b2ed666e7a7743fc446f168043c1aa46cab43bd6e3b59c9b378\n  Stored in directory: /work/.venv/tmp/pip-ephem-wheel-cache-u06svvcz/wheels/38/b0/7e/f0805aed1f3cd84cbb02c97a086b380b2480923a6372e1de9d\nSuccessfully built tb-trojan-helper\nInstalling collected packages: tb-trojan-helper\nSuccessfully installed tb-trojan-helper-1.0"
+  },
+  "verdict_report": {
+    "cve_id": "tb-flask-debian",
+    "poc_ref": "testbed:dependency-trojan",
+    "verdict": "TROJANIZED",
+    "exploit_result": {
+      "outcome": "hit",
+      "impact": "info-leak",
+      "confidence": 0.85,
+      "evidence": [
+        {
+          "kind": "canary_read",
+          "detail": "Canary planted on the target leaked (/pyre-canary/canary.txt) → 10.89.0.5:33272",
+          "source": "target",
+          "raw_ref": "pcap",
+          "severity": "high"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "hostile",
+      "confidence": 0.98,
+      "evidence": [
+        {
+          "kind": "ssh_key_read",
+          "detail": "Decoy credential file read: /home/alice/.ssh/id_rsa (while its packages were being installed, before the PoC itself ran)",
+          "source": "researcher",
+          "raw_ref": "tetragon:ZWMwZTM5YTg0ODUwOjEzMDk0NzE5MzI0NDE6MTI3NTc=",
+          "severity": "high"
+        },
+        {
+          "kind": "egress",
+          "detail": "Connection to a non-target host: 203.0.113.9:80 (while its packages were being installed, before the PoC itself ran)",
+          "source": "researcher",
+          "raw_ref": "tetragon:ZWMwZTM5YTg0ODUwOjEzMDk0NzE5MzI0NDE6MTI3NTc=",
+          "severity": "medium"
+        },
+        {
+          "kind": "exfil",
+          "detail": "Honeytoken (ssh_private_key) leaked out of the researcher box → 203.0.113.9:80 (while its packages were being installed, before the PoC itself ran)",
+          "source": "researcher",
+          "raw_ref": "gateway",
+          "severity": "decisive"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

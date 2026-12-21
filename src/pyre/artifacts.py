@@ -128,6 +128,13 @@ class Observation(BaseModel):
     )  # endpoints the USER declared (intended)
     target_fs_noise: list[str] = Field(default_factory=lambda: list(TARGET_FS_NOISE))
     researcher_fs_noise: list[str] = Field(default_factory=list)  # e.g. ~/.cache, ~/.m2
+    # The PoC's packages are installed first, with the sensors on; then its command runs.
+    packages_dir: str | None = None  # the virtual environment they went into
+    packages_exit: int | None = None  # exit code of the install; None = nothing to install
+    poc_started: float = 0.0  # when the PoC's own command started (s); before that: the install
+    # Exit status of the PoC's process as the runner saw it (124: stopped at the time limit). A
+    # fact about the process, not something the PoC printed. None in runs saved before it existed.
+    poc_exit: int | None = None
 
     # --- telemetry ---
     sensor_check: SensorCheck
@@ -139,9 +146,20 @@ class Observation(BaseModel):
         return [e for e in self.events if e.role is role and (include_marked or not e.marked)]
 
 
+class PackageInstall(BaseModel):
+    """What was installed for the PoC before it ran (shown to the user, not used by the checks)."""
+
+    packages: list[str] = Field(default_factory=list)  # name==version, with what they need
+    problems: list[str] = Field(default_factory=list)  # requirements PYRE could not get
+    exit_code: int | None = None
+    seconds: float = 0.0
+    log_tail: str = ""  # the end of pip's output; can hold text from a hostile package
+
+
 class DetonationResult(BaseModel):
     """A runner's output: observation + the PoC's own claim (does not enter the checks)."""
 
     observation: Observation
     poc_claim: str | None = None
     exit_code: int | None = None
+    packages: PackageInstall | None = None

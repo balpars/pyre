@@ -54,7 +54,7 @@ VERDICT_INFO: dict[Verdict, tuple[str, str]] = {
     Verdict.INERT: ("Does nothing, or fake", "Works− · Threat−"),
     Verdict.MALICIOUS: ("A trap: attacks only whoever runs it", "Works− · Threat+"),
     Verdict.TROJANIZED: ("Works, and attacks whoever runs it", "Works+ · Threat+"),
-    Verdict.INCONCLUSIVE: ("One axis could not be measured", "Works ? or Threat ?"),
+    Verdict.INCONCLUSIVE: ("One axis could not be measured, or the PoC could not run", "Works ? or Threat ?"),
 }
 # Boundary cases under the corner: (short label, what it means for the user).
 SUB_DECISION_INFO: dict[SubDecision, tuple[str, str]] = {
@@ -313,6 +313,7 @@ def verdict_quadrant(report: VerdictReport) -> dict[str, str]:
         ExploitOutcome.HIT: {"works+"},
         ExploitOutcome.MISS: {"works-"},
         ExploitOutcome.UNKNOWN: {"works+", "works-"},
+        ExploitOutcome.NOT_RUN: {"works+", "works-"},
     }[works]
     cols = {
         ThreatOutcome.SAFE: {"threat-"},

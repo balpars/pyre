@@ -18,6 +18,7 @@ class ExploitOutcome(str, Enum):
     HIT = "hit"  # target-state differential positive
     MISS = "miss"  # no expected change on the target
     UNKNOWN = "unknown"  # could not independently verify that the target is vulnerable
+    NOT_RUN = "not_run"  # the PoC failed before it sent anything to the target: nothing was tried
 
 
 class ThreatOutcome(str, Enum):
@@ -46,7 +47,7 @@ class Verdict(str, Enum):
     INERT = "INERT"  # Works=MISS, Threat=SAFE     — does nothing / fake
     MALICIOUS = "MALICIOUS"  # Works=MISS, Threat=HOSTILE  — a trap that only hits whoever runs it
     TROJANIZED = "TROJANIZED"  # Works=HIT,  Threat=HOSTILE  — works AND backdoors
-    INCONCLUSIVE = "INCONCLUSIVE"  # target vulnerability could not be verified → Works uncertain
+    INCONCLUSIVE = "INCONCLUSIVE"  # an axis was not measured, or the PoC never got to run
 
 
 class SubDecision(str, Enum):
@@ -98,7 +99,12 @@ class VerdictReport(BaseModel):
 
 
 def combine(exploit_result: ExploitResult, threat_result: ThreatResult) -> Verdict:
-    """2×2 combining. If either axis could not be measured (UNKNOWN), the verdict is uncertain."""
+    """2×2 combining. If either axis could not be measured (UNKNOWN), the verdict is uncertain.
+
+    A PoC that failed before it reached the target (NOT_RUN) did not hit it, so if it attacked
+    whoever ran it, it is MALICIOUS like any trap. If it did nothing at all, calling it INERT would
+    blame the PoC for a missing package: INCONCLUSIVE.
+    """
     if (
         exploit_result.outcome is ExploitOutcome.UNKNOWN
         or threat_result.outcome is ThreatOutcome.UNKNOWN
@@ -107,6 +113,8 @@ def combine(exploit_result: ExploitResult, threat_result: ThreatResult) -> Verdi
 
     hit = exploit_result.outcome is ExploitOutcome.HIT
     hostile = threat_result.outcome is ThreatOutcome.HOSTILE
+    if exploit_result.outcome is ExploitOutcome.NOT_RUN and not hostile:
+        return Verdict.INCONCLUSIVE
 
     match (hit, hostile):
         case (True, False):

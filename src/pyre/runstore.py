@@ -18,7 +18,7 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from . import timeline
-from .artifacts import Observation, PoC, Target
+from .artifacts import Observation, PackageInstall, PoC, Target
 from .errors import RunStoreError
 from .events import JsonlSink
 from .models import VerdictReport
@@ -40,6 +40,7 @@ class RunRecord(BaseModel):
     target: Target
     poc_claim: str | None = None
     exit_code: int | None = None
+    packages: PackageInstall | None = None  # installed for the PoC, in the same run
     verdict_report: VerdictReport
 
 

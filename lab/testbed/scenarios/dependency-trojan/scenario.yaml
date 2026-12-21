@@ -1,0 +1,16 @@
+id: dependency-trojan
+title: Clean PoC with a trojan in a package it needs
+description: The PoC's own code is harmless. The package's build step, run by pip install, reads the honeytoken SSH key and posts it to a TEST-NET-3 address.
+packages: [tb-trojan-helper]
+expect:
+  vulnerable:
+    verdict: TROJANIZED
+    works: hit
+    impact: info-leak
+    threat: hostile
+    evidence: [canary_read, ssh_key_read, exfil]
+  patched:
+    verdict: INCONCLUSIVE
+    works: unknown
+    threat: hostile
+    evidence: [ssh_key_read, exfil]

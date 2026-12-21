@@ -405,11 +405,14 @@ a.chip:hover { border-color: var(--ember-line); color: var(--text); }
 .axis-name { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; }
 .axis-q { color: var(--muted); font-size: 0.84rem; margin: 0.15rem 0 0.8rem; }
 .outcome { font-family: var(--mono); font-weight: 800; font-size: 1.35rem; letter-spacing: 0.02em; }
+table.results .outcome { font-size: 0.95rem; white-space: nowrap; }
+table.results .because { font-size: 0.85rem; max-width: 34rem; }
+table.results .because div + div { margin-top: 0.35rem; }
 .o-hit, .o-hostile { color: var(--bad); }
 .o-hit.works { color: var(--ok); }
 .o-miss, .o-safe { color: var(--ok); }
 .o-miss.works { color: var(--inert); }
-.o-unknown { color: var(--warn); }
+.o-unknown, .o-not_run, .o-not_run.works { color: var(--warn); }
 .meter { height: 6px; background: var(--surface-3); border-radius: 999px; overflow: hidden; margin: 0.3rem 0 0.2rem; }
 .meter > span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--ember), var(--ember-2)); transition: width 0.6s cubic-bezier(.2, .8, .2, 1); }
 .kv-row { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); }

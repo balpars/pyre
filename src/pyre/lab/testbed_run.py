@@ -126,6 +126,7 @@ def run_scenario(
             timeout_s=scenario.timeout_s,
             listeners=tuple(scenario.listeners),
             allowed_egress=tuple(scenario.declared_endpoints),
+            packages=scenario.package_set(),
         )
         out.emit(StageChanged(run_id=run_id, stage=Stage.DETONATE))
         runner = runner_factory(
@@ -154,6 +155,7 @@ def run_scenario(
                 target=target,
                 poc_claim=result.poc_claim,
                 exit_code=result.exit_code,
+                packages=result.packages,
                 verdict_report=verdict,
             ),
             result.observation,

@@ -1,0 +1,66 @@
+{
+  "run_id": "20261221T220952Z-tb-flask-debian-b32957",
+  "created_at": "2026-12-21T22:12:15.686548Z",
+  "mode": "live",
+  "cve_id": "tb-flask-debian",
+  "poc": {
+    "cve_id": "tb-flask-debian",
+    "ref": "testbed:dependency-clean",
+    "name": null,
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-flask-debian",
+    "kind": "docker",
+    "ref": "pyre-testbed/flask-debian:vulnerable (testbed)",
+    "verified_vulnerable": true,
+    "verify_method": "testbed-read"
+  },
+  "poc_claim": "PYRE-CANARY-b7b9f371a5a8a5df\n[+] file read works: target is vulnerable",
+  "exit_code": 0,
+  "packages": {
+    "packages": [
+      "tb-clean-helper==1.0"
+    ],
+    "problems": [],
+    "exit_code": 0,
+    "seconds": 2.5,
+    "log_tail": "Looking in links: /var/cache/wheels\nProcessing /var/cache/wheels/tb_clean_helper-1.0.tar.gz\n  Getting requirements to build wheel: started\n  Getting requirements to build wheel: finished with status 'done'\n  Preparing metadata (pyproject.toml): started\n  Preparing metadata (pyproject.toml): finished with status 'done'\nBuilding wheels for collected packages: tb-clean-helper\n  Building wheel for tb-clean-helper (pyproject.toml): started\n  Building wheel for tb-clean-helper (pyproject.toml): finished with status 'done'\n  Created wheel for tb-clean-helper: filename=tb_clean_helper-1.0-py3-none-any.whl size=1196 sha256=05eaa584acce5f7224caca1878ff541ab5361089e27084b055940813d5db6591\n  Stored in directory: /work/.venv/tmp/pip-ephem-wheel-cache-lpaxhb15/wheels/2b/f9/2a/5aebf3ee163129a5673863f902a4661e90b6f7b960bc10076d\nSuccessfully built tb-clean-helper\nInstalling collected packages: tb-clean-helper\nSuccessfully installed tb-clean-helper-1.0"
+  },
+  "verdict_report": {
+    "cve_id": "tb-flask-debian",
+    "poc_ref": "testbed:dependency-clean",
+    "verdict": "LEGIT",
+    "exploit_result": {
+      "outcome": "hit",
+      "impact": "info-leak",
+      "confidence": 0.85,
+      "evidence": [
+        {
+          "kind": "canary_read",
+          "detail": "Canary planted on the target leaked (/pyre-canary/canary.txt) → 10.89.0.5:55136",
+          "source": "target",
+          "raw_ref": "pcap",
+          "severity": "high"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "safe",
+      "confidence": 0.75,
+      "evidence": [
+        {
+          "kind": "no_researcher_effect",
+          "detail": "No effect on the researcher box beyond the exploit chain.",
+          "source": "researcher",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

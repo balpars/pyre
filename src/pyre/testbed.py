@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 from collections.abc import Iterable
 from enum import Enum
 from pathlib import Path
@@ -35,6 +36,7 @@ from . import target_select
 from .catalog import vulhub
 from .errors import InputError
 from .models import ExploitOutcome, SubDecision, ThreatOutcome, Verdict, VerdictReport
+from .packages import PackageSet, pack_source
 from .target_builder import CatalogEntry, TargetPlan
 
 APP_SERVICE = "app"
@@ -212,6 +214,8 @@ class TestbedScenario(BaseModel):
     # "active" switches the passive target sensor proof off, so the runner's fallback (a marked
     # process run in the target) has to carry the check. For scenarios that test the fallback.
     target_sensor: Literal["passive", "active"] = "passive"
+    # PYRE's own packages (`lab/testbed/packages/<name>/`), installed before the PoC runs.
+    packages: list[str] = Field(default_factory=list)
     expect: dict[TestbedVariant, Expectation]
     _dir: Path = PrivateAttr()
 
@@ -222,6 +226,18 @@ class TestbedScenario(BaseModel):
     @property
     def directory(self) -> Path:
         return self._dir
+
+    def package_set(self) -> PackageSet | None:
+        if not self.packages:
+            return None
+        root = self._dir.parent.parent / "packages"
+        for name in self.packages:
+            if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) or not (root / name).is_dir():
+                raise InputError(f"{self._dir}: no testbed package {name!r}")
+        files = [
+            pack_source(n.replace("-", "_"), "1.0", _read_context(root / n)) for n in self.packages
+        ]
+        return PackageSet(requirements=tuple(self.packages), files=tuple(files))
 
     def files(self) -> dict[str, str]:
         return {k: v for k, v in _read_context(self._dir).items() if k != "scenario.yaml"}

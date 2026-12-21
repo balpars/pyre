@@ -89,6 +89,7 @@ class CaseResult(BaseModel):
             ExploitOutcome.HIT: "Exploitable: PYRE's exploit requests worked.",
             ExploitOutcome.MISS: "PYRE's exploit requests did not work.",
             ExploitOutcome.UNKNOWN: "Could not measure (target sensors did not respond).",
+            ExploitOutcome.NOT_RUN: "Could not measure (PYRE's request was never sent).",
         }[self.outcome or ExploitOutcome.UNKNOWN]
 
 

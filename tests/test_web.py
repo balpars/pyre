@@ -1562,6 +1562,33 @@ def test_detonate_your_own_poc(client: TestClient, fake: FakeLab) -> None:
     poc = UserPoc.model_validate_json(fake.stdin[-1])  # the files go on stdin only
     assert poc.blobs() == {"exploit.py": b"import requests\n", "helper.py": b"x = 1\n"}
     assert poc.argv() == ["python3", "exploit.py", "{TARGET_URL}"] and poc.listeners == [4444]
+    assert not poc.install and poc.packages == []  # an unticked box is not sent by the browser
+
+
+def test_the_packages_of_your_own_poc_go_to_the_lab(client: TestClient, fake: FakeLab) -> None:
+    from pyre.user_poc import UserPoc
+
+    page = client.get("/cve/CVE-2021-41773").text
+    assert 'name="install"' in page and 'name="packages"' in page
+    data = {
+        "csrf": _csrf(client),
+        "command": "python3 x.py",
+        "install": "1",
+        "packages": "pwntools, aiohttp==3.9.5",
+    }
+    files = [("files", ("x.py", b"import pwn\n", "text/x-python"))]
+    url = "/cve/CVE-2021-41773/upload-poc"
+    res = client.post(url, data=data, files=files, follow_redirects=False)
+    assert res.status_code == 303, res.text
+    _wait(client, str(res.headers["location"]))
+    poc = UserPoc.model_validate_json(fake.stdin[-1])
+    assert poc.install and poc.packages == ["pwntools", "aiohttp==3.9.5"]
+
+    fake.calls.clear()
+    for bad in ("git+https://evil.example/x", "--index-url=http://evil.example", "../x"):
+        res = client.post(url, data={**data, "packages": bad}, files=files, follow_redirects=False)
+        assert res.status_code == 400, bad
+    assert fake.calls == []
 
 
 def _zip_escape() -> bytes:
@@ -1706,6 +1733,49 @@ def test_an_uploaded_poc_gets_the_code_card_from_its_run(
     RunStore(runs_dir).save_poc_files(run_id, {"poc.py": src.read_bytes()})
     page = client.get(f"/runs/{run_id}").text
     assert 'id="code"' in page and "ssh_key_read is in the code" in page and "poc.py:20" in page
+
+
+def _edit_run(runs_dir: Path, run_id: str, **changes: object) -> None:
+    store = RunStore(runs_dir)
+    obs = store.load_observation(run_id)
+    store.save(store.load_record(run_id).model_copy(update=changes), obs)
+
+
+def test_run_page_says_the_poc_could_not_run_and_what_to_install(
+    client: TestClient, runs_dir: Path
+) -> None:
+    from pyre.artifacts import Target
+    from pyre.verdict import verdict_from_observation
+
+    run_id = _corpus_run(runs_dir, "inert")
+    obs = RunStore(runs_dir).load_observation(run_id)
+    obs = obs.model_copy(update={"poc_exit": 1, "events": []})
+    target = Target(cve_id=obs.cve_id, verified_vulnerable=True)
+    claim = "Traceback (most recent call last):\nModuleNotFoundError: No module named 'pwn'\n"
+    _edit_run(
+        runs_dir, run_id, poc_claim=claim, verdict_report=verdict_from_observation(obs, target)
+    )
+    page = client.get(f"/runs/{run_id}").text
+    assert 'id="not-run"' in page and "NOT RUN" in page and "INCONCLUSIVE" in page
+    assert "pwntools" in page and "#own-poc" in page
+    assert 'id="packages"' not in page  # nothing was installed
+
+
+def test_run_page_lists_the_installed_packages(client: TestClient, runs_dir: Path) -> None:
+    from pyre.artifacts import PackageInstall
+
+    run_id = _corpus_run(runs_dir, "trojanized")
+    pk = PackageInstall(
+        packages=["docopt==0.6.2"],
+        problems=["nope: not on PyPI"],
+        exit_code=1,
+        seconds=3.0,
+        log_tail="<script>alert(1)</script>",
+    )
+    _edit_run(runs_dir, run_id, packages=pk)
+    page = client.get(f"/runs/{run_id}").text
+    assert 'id="packages"' in page and "docopt==0.6.2" in page and "nope: not on PyPI" in page
+    assert "install failed (exit code 1)" in page and "<script>alert(1)" not in page
 
 
 def test_no_code_card_when_the_source_is_not_here(client: TestClient) -> None:

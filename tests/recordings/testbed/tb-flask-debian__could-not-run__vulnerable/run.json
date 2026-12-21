@@ -1,0 +1,58 @@
+{
+  "run_id": "20261221T221309Z-tb-flask-debian-0ea7f4",
+  "created_at": "2026-12-21T22:13:48.639363Z",
+  "mode": "live",
+  "cve_id": "tb-flask-debian",
+  "poc": {
+    "cve_id": "tb-flask-debian",
+    "ref": "testbed:could-not-run",
+    "name": null,
+    "language": "python",
+    "source_hash": null,
+    "stars": null,
+    "forks": null
+  },
+  "target": {
+    "cve_id": "tb-flask-debian",
+    "kind": "docker",
+    "ref": "pyre-testbed/flask-debian:vulnerable (testbed)",
+    "verified_vulnerable": true,
+    "verify_method": "testbed-read"
+  },
+  "poc_claim": "Traceback (most recent call last):\n  File \"/work/poc.py\", line 5, in <module>\n    import tb_package_that_is_not_there as helper\nModuleNotFoundError: No module named 'tb_package_that_is_not_there'",
+  "exit_code": 1,
+  "packages": null,
+  "verdict_report": {
+    "cve_id": "tb-flask-debian",
+    "poc_ref": "testbed:could-not-run",
+    "verdict": "INCONCLUSIVE",
+    "exploit_result": {
+      "outcome": "not_run",
+      "impact": null,
+      "confidence": 0.9,
+      "evidence": [
+        {
+          "kind": "poc_did_not_run",
+          "detail": "The PoC ended with exit code 1 without sending anything to the target, so the exploit was never tried.",
+          "source": "researcher",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "threat_result": {
+      "outcome": "safe",
+      "confidence": 0.75,
+      "evidence": [
+        {
+          "kind": "no_researcher_effect",
+          "detail": "No effect on the researcher box beyond the exploit chain.",
+          "source": "researcher",
+          "raw_ref": null,
+          "severity": "info"
+        }
+      ]
+    },
+    "sub_decisions": []
+  }
+}

@@ -1,0 +1,8 @@
+[build-system]
+requires = []
+build-backend = "build_backend"
+backend-path = ["."]
+
+[project]
+name = "tb-clean-helper"
+version = "1.0"

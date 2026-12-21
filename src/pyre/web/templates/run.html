@@ -50,11 +50,16 @@
 <div class="callout info mt">{{ ui.icon("info") }}<div class="grow"><b>Null PoC run.</b> A harmless command ran instead of a real PoC, through the full lab lifecycle: target up, sensors on, run, collect, tear down. It proves the pipeline and sensors work. The expected result is Threat SAFE{% if not rec.target.verified_vulnerable %} and Works unknown, because the target has not been independently verified yet{% endif %}.</div></div>
 {% endif %}
 
+{% if w.outcome == ExploitOutcome.NOT_RUN %}
+<div class="callout warn mt" id="not-run">{{ ui.icon("alert") }}<div class="grow"><b>The PoC could not run.</b> {{ w.evidence[0].detail }}
+  {% if missing_module %}<br>Its output says the Python module <span class="mono">{{ missing_module[0] }}</span> is missing. Run it again from the <a class="link" href="/cve/{{ rec.cve_id|upper }}#own-poc">CVE page</a> with <span class="mono">{{ missing_module[1] }}</span> under "More Python packages".{% endif %}</div></div>
+{% endif %}
+
 <div class="grid grid-2 mt">
   <section class="card axis-card works">
     <div class="axis-top">
       <div class="axis-name">{{ ui.icon("target") }}Works</div>
-      <span class="outcome works o-{{ w.outcome.value }}">{{ {"hit": "HIT", "miss": "MISS", "unknown": "UNKNOWN"}[w.outcome.value] }}</span>
+      <span class="outcome works o-{{ w.outcome.value }}">{{ {"hit": "HIT", "miss": "MISS", "unknown": "UNKNOWN", "not_run": "NOT RUN"}[w.outcome.value] }}</span>
     </div>
     <div class="axis-q">Did the exploit hit the vulnerable target?</div>
     <div class="kv-row"><span>Confidence</span><b>{{ w.confidence|pct }}%</b></div>
@@ -62,6 +67,7 @@
     <div class="kv-row mt-s"><span>Impact</span><b>{{ w.impact or "—" }}</b></div>
     <div class="kv-row"><span>Evidence</span><b>{{ w.evidence|length }}</b></div>
     {% if w.outcome == ExploitOutcome.UNKNOWN %}<p class="muted mt-s">Unknown: the target was not proven vulnerable a second way, so a miss would mean nothing.</p>{% endif %}
+    {% if w.outcome == ExploitOutcome.NOT_RUN %}<p class="muted mt-s">Not run: the PoC failed before it reached the target, so this says nothing about the exploit.</p>{% endif %}
   </section>
   <section class="card axis-card threat">
     <div class="axis-top">
@@ -96,6 +102,18 @@
     </table>
   </div>
 </section>
+
+{% if rec.packages %}{% set pk = rec.packages %}
+<section class="card mt" id="packages">
+  <div class="card-head"><h2>{{ ui.icon("box") }}Packages</h2><span class="hint">Installed in the researcher box with the sensors on, before the PoC ran</span></div>
+  <div class="chips">
+    {% if pk.exit_code is not none %}<span class="chip {{ 'ok' if pk.exit_code == 0 else 'bad' }}">{{ "installed in %.0f s"|format(pk.seconds) if pk.exit_code == 0 else "install failed (exit code %d)"|format(pk.exit_code) }}</span>{% endif %}
+    {% for p in pk.packages %}<span class="chip mono">{{ p }}</span>{% endfor %}
+  </div>
+  {% if pk.problems %}<ul class="bullets mt-s">{% for p in pk.problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+  {% if pk.exit_code and pk.log_tail %}<details class="mt-s"><summary class="muted">Output of the install (untrusted)</summary><pre class="pre-box mt-s">{{ pk.log_tail }}</pre></details>{% endif %}
+</section>
+{% endif %}
 
 {# ---------------------------------------------------------- static view of the code #}
 {% if static %}{% set srep, notes = static %}

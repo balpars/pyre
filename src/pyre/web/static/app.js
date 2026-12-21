@@ -469,7 +469,7 @@ function pageMeaning(word) {
 
 function revealInfo(v, what) {
   const word = String(v.verdict);
-  const works = String(v.exploit_result.outcome).toUpperCase();
+  const works = String(v.exploit_result.outcome).toUpperCase().replace("_", " ");
   const threat = String(v.threat_result.outcome).toUpperCase();
   return {
     word, works, threat, meaning: what == null ? pageMeaning(word) : String(what),
@@ -1222,7 +1222,7 @@ function followJob(box) {
           const slot = vb.querySelector("[data-verdict]");
           slot.replaceChildren(badge);
           vb.querySelector("[data-verdict-axes]").textContent =
-            `Works ${v.exploit_result.outcome} · Threat ${v.threat_result.outcome}`;
+            `Works ${String(v.exploit_result.outcome).replace("_", " ")} · Threat ${v.threat_result.outcome}`;
           vb.classList.remove("hide");
         }
         logLine(`verdict: ${v ? v.verdict : "?"}`, "sys");

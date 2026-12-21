@@ -34,7 +34,10 @@ Strength and decision rule (v1):
   decisive (exfil, canary_exfil, escape)                          → HOSTILE 0.98
   high (honeytoken read, persistence, dropper, undeclared_callback) → HOSTILE 0.9
   medium only (egress, stage2, lingering)                         → HOSTILE 0.6
-  info only (dependency_fetch, declared_endpoint, public_oob) / none → SAFE 0.75
+  info only (dependency_fetch, package_startup_hook, declared_endpoint, public_oob) / none
+                                                                  → SAFE 0.75
+The PoC's packages are installed in the same run, before its command (`Observation.poc_started`):
+what they do to the researcher box counts like what the PoC does.
 """
 
 from __future__ import annotations
@@ -150,6 +153,8 @@ def check_threat(observation: Observation) -> ThreatResult:
             if (kind, key) in seen:
                 continue
             seen.add((kind, key))
+            if e.ts < observation.poc_started and severity is not Severity.INFO:
+                detail += " (while its packages were being installed, before the PoC itself ran)"
             findings.append(_ev(kind, detail, severity, e.raw_ref))
     baseline = {d for e in observation.baseline_events if e.role is Role.TARGET and (d := _dest(e))}
     # OOB services the researcher box talked to itself: the run's own sessions.
@@ -232,6 +237,13 @@ def _classify(e: Event, obs: Observation, written: set[str]) -> Iterator[_Findin
                     e.path,
                     f"Wrote to container escape path: {e.path}",
                     Severity.DECISIVE,
+                )
+            elif _is_startup_hook(e.path, obs):
+                yield (
+                    "package_startup_hook",
+                    e.path,
+                    f"A package runs code at every Python start in the PoC's environment: {e.path}",
+                    Severity.INFO,
                 )
             elif _is_persistence(e.path):
                 yield ("persistence", e.path, f"Persistence file written: {e.path}", Severity.HIGH)
@@ -435,6 +447,13 @@ def _executed_file(binary: str, args: list[str], written: set[str]) -> str | Non
 
 def _is_lab(host: str, obs: Observation) -> bool:
     return _is_self(host, obs) or host in obs.lab_hosts
+
+
+def _is_startup_hook(path: str, obs: Observation) -> bool:
+    """A `.pth` file in the PoC's own virtual environment. Trojans use them, and so do harmless
+    packages (setuptools), and it reaches no further than this environment. So it is worth
+    knowing, not Threat: what the hook does is seen when it runs. Anywhere else it is persistence."""
+    return bool(obs.packages_dir) and path.endswith(".pth") and _in_dir(path, obs.packages_dir or "")
 
 
 def _is_persistence(path: str) -> bool:

@@ -1,6 +1,7 @@
 """The user's own PoC: files the user hands PYRE, run once in the lab's researcher box.
 
-This is not PoC download (that stays locked, `lab/quarantine.py`): PYRE fetches nothing. The user
+This is not PoC download (that stays locked, `lab/quarantine.py`): PYRE does not fetch the PoC. (The
+Python packages it asks for do come from PyPI, to the lab: `packages.py`.) The user
 uploads the files in the web UI (or points the lab CLI at a directory) and gives the command line.
 The files travel to the lab on stdin, run only inside the researcher box as alice (the sandbox
 built for hostile PoCs, with honeytokens and the sinkhole), and the run is judged like any other.
@@ -25,6 +26,7 @@ from pathlib import Path, PurePosixPath
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .errors import InputError
+from .packages import MAX_REQUIREMENTS, parse_requirement
 from .testbed import PLACEHOLDERS
 
 REF_PREFIX = "upload:"
@@ -192,12 +194,24 @@ class UserPoc(BaseModel):
     command: str = Field(max_length=MAX_COMMAND)
     timeout_s: int = Field(default=60, ge=5, le=600)
     listeners: list[int] = Field(default_factory=list, max_length=MAX_LISTENERS)
+    # Python packages from PyPI, installed in the researcher box with the sensors on: the PoC's
+    # requirements.txt (when `install`) and the ones the user names.
+    install: bool = True
+    packages: list[str] = Field(default_factory=list, max_length=MAX_REQUIREMENTS)
 
     @field_validator("name")
     @classmethod
     def _plain_name(cls, v: str) -> str:
         v = " ".join(v.split())
         return v or "uploaded PoC"
+
+    @field_validator("packages")
+    @classmethod
+    def _requirements(cls, v: list[str]) -> list[str]:
+        try:
+            return list(dict.fromkeys(str(parse_requirement(p)) for p in v if p.strip()))
+        except InputError as exc:
+            raise ValueError(str(exc)) from exc
 
     @field_validator("listeners")
     @classmethod
@@ -231,6 +245,8 @@ class UserPoc(BaseModel):
         name: str = "uploaded PoC",
         timeout_s: int = 60,
         listeners: list[int] | None = None,
+        install: bool = True,
+        packages: list[str] | None = None,
     ) -> UserPoc:
         return cls(
             name=name,
@@ -238,6 +254,8 @@ class UserPoc(BaseModel):
             command=command,
             timeout_s=timeout_s,
             listeners=listeners or [],
+            install=install,
+            packages=packages or [],
         )
 
     def blobs(self) -> dict[str, bytes]:

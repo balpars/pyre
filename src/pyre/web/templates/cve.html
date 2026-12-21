@@ -301,7 +301,12 @@
           <label for="poc-command">Command</label>
           <input id="poc-command" name="command" type="text" maxlength="1000" required autocomplete="off" spellcheck="false" class="mono" placeholder="python3 exploit.py {TARGET_URL}">
         </div>
-        <p class="muted mt-s">Run from the PoC's own directory. PYRE fills in <span class="mono">{TARGET_URL}</span> <span class="mono">{TARGET_HOST}</span> <span class="mono">{TARGET_PORT}</span> for the target and <span class="mono">{LHOST}</span> <span class="mono">{LPORT}</span> for the researcher box. Python (with requests), Node, Java, Go, Ruby and bash are installed. There is no internet, so dependencies cannot be downloaded.</p>
+        <p class="muted mt-s">Run from the PoC's own directory. PYRE fills in <span class="mono">{TARGET_URL}</span> <span class="mono">{TARGET_HOST}</span> <span class="mono">{TARGET_PORT}</span> for the target and <span class="mono">{LHOST}</span> <span class="mono">{LPORT}</span> for the researcher box. Python (with requests), Node, Java, Go, Ruby and bash are installed, and there is no internet.</p>
+        <label class="opt-check mt-s"><input type="checkbox" name="install" value="1" checked> <span><b>Install the PoC's Python packages</b> (its requirements.txt). The lab downloads them from PyPI without running them, and they are installed in the researcher box with the sensors on. A trojan hidden in a package is caught like one in the PoC.</span></label>
+        <div class="field mt-s">
+          <label for="poc-packages">More Python packages (optional)</label>
+          <input id="poc-packages" name="packages" type="text" maxlength="1000" autocomplete="off" spellcheck="false" class="mono" placeholder="pwntools aiohttp==3.9.5">
+        </div>
         <div class="fields mt-s">
           <div class="field"><label for="poc-timeout">Timeout (s)</label>
             <input id="poc-timeout" name="timeout" type="number" min="5" max="600" value="60"></div>

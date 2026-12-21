@@ -145,7 +145,7 @@
   <td class="mono full"><a href="/runs/{{ r.run_id }}">{% if r.poc.name %}{{ r.poc.name }} · {% endif %}{{ r.poc.ref }}</a></td>
   <td>{% if r.mode == "live" %}<span class="chip ember">{{ icon("zap", "sm") }}lab</span>{% else %}<span class="chip">{{ icon("replay", "sm") }}sample</span>{% endif %}</td>
   <td class="nowrap">
-    <span class="axis-tag axis-works">W {{ {"hit": "+", "miss": "−", "unknown": "?"}[v.exploit_result.outcome.value] }}</span>
+    <span class="axis-tag axis-works">W {{ {"hit": "+", "miss": "−", "unknown": "?", "not_run": "?"}[v.exploit_result.outcome.value] }}</span>
     <span class="axis-tag axis-threat">T {{ {"hostile": "+", "safe": "−", "unknown": "?"}[v.threat_result.outcome.value] }}</span>
     {% if v.threat_result.outcome.value == "hostile" %}<span class="tag-threat">THREAT+</span>{% endif %}
     {% for s in v.sub_decisions %}<span class="chip" title="Sub-decision: does not change the verdict">{{ SUB_DECISION_INFO[s][0] }}</span>{% endfor %}

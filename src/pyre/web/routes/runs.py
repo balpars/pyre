@@ -14,6 +14,7 @@ from ...models import (
     ThreatOutcome,
     Verdict,
 )
+from ...packages import missing_module
 from ...timeline import rules_judge
 from ..deps import WebCtx
 from ..jobs import JobIO
@@ -89,6 +90,7 @@ def register(app: FastAPI, w: WebCtx) -> None:
                 "can_clean": rec.mode == "live"
                 and rec.verdict_report.exploit_result.outcome is ExploitOutcome.HIT,
                 "ExploitOutcome": ExploitOutcome,
+                "missing_module": missing_module(rec.poc_claim),
                 "ThreatOutcome": ThreatOutcome,
             },
         )

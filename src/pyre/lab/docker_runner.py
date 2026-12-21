@@ -7,7 +7,8 @@
   5 box        researcher box, honeytokens planted, hardened
   6 sensor     marked processes: honeytoken read + sinkhole connection in the box,
                exec in the target; if not seen, the run is invalid (UNKNOWN → INCONCLUSIVE)
-  7 PoC        the NullPoc, a PoC PYRE ships itself (testbed scenario, corpus sample, verifier,
+  7 PoC        first its packages, if it has any: `pip install` in the box, from files the lab
+               already downloaded (`pyre.packages`), with the sensors on. Then its command: the NullPoc, a PoC PYRE ships itself (testbed scenario, corpus sample, verifier,
                clean check) or the user's own (`upload:`), as a `PocPayload`. A PoC PYRE would
                fetch itself is rejected (PoC download is off by default).
   8 collect    Tetragon, gateway, pcap, docker diff, state, processes still alive
@@ -29,9 +30,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from ..artifacts import DetonationResult, Observation, PoC, Role, SensorCheck, Target
+from ..artifacts import (
+    DetonationResult,
+    Observation,
+    PackageInstall,
+    PoC,
+    Role,
+    SensorCheck,
+    Target,
+)
 from ..errors import NotReadyError
 from ..events import EventSink, PocExited, TelemetryObserved
+from ..packages import PackageSet
 from ..target_builder import TargetPlan
 from . import researcher, tetragon
 from .compose import Variant
@@ -63,6 +73,12 @@ SENSOR_SINKHOLE = ("203.0.113.1", 4444)
 # name and exits 127.
 SENSOR_BUSYBOX = "/busybox-pyre-sensor"
 WORK_ROOT = Path("/var/lib/pyre/work")
+# The PoC's packages go into a virtual environment in its own directory, as a careful user would
+# do. `/work` is where a PoC may write, so an ordinary install leaves no Threat finding.
+VENV = "/work/.venv"
+WHEELS = "/var/cache/wheels"
+VENV_PATH = f"{VENV}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+INSTALL_TIMEOUT_S = 240.0
 
 
 @dataclass(frozen=True)
@@ -89,6 +105,7 @@ class PocPayload:
     timeout_s: float = 60.0
     listeners: tuple[int, ...] = ()
     allowed_egress: tuple[str, ...] = ()
+    packages: PackageSet | None = None
 
     def __post_init__(self) -> None:
         if not self.ref.startswith(SHIPPED_REF_PREFIXES):
@@ -106,7 +123,9 @@ class PocPayload:
         return out
 
 
-def poc_exec_argv(rcid: str, command: list[str], timeout: float) -> list[str]:
+def poc_exec_argv(
+    rcid: str, command: list[str], timeout: float, env: dict[str, str] | None = None
+) -> list[str]:
     """The PoC's command in the researcher box, as alice in /work, under `timeout`.
 
     `timeout` inside the box stops the PoC itself when it hangs (e.g. waiting for a response that
@@ -120,6 +139,7 @@ def poc_exec_argv(rcid: str, command: list[str], timeout: float) -> list[str]:
         "alice",
         "-w",
         "/work",
+        *(a for k, v in (env or {}).items() for a in ("-e", f"{k}={v}")),
         rcid,
         "timeout",
         "-k",
@@ -228,8 +248,15 @@ class DockerRunner:
                 )
 
                 # 7 PoC (null or testbed scenario): t0 is exactly here
+                env: dict[str, str] = {}
+                install: PackageInstall | None = None
+                if payload is not None and payload.packages is not None:
+                    install = PackageInstall(problems=list(payload.packages.problems))
                 if payload is not None:
                     self._stage_payload(payload, rcid, workdir / "poc")
+                    if payload.packages and payload.packages.requirements:
+                        self._stage_packages(payload.packages, rcid, workdir / "packages")
+                        env = {"PATH": VENV_PATH, "VIRTUAL_ENV": VENV}
                     command = payload.resolve(
                         {
                             "{TARGET_URL}": f"http://{tip}:{entry.port}",
@@ -248,7 +275,13 @@ class DockerRunner:
                 deps_up = [c for c in dep_ips if self._state(c).get("running")]
                 alive_before = self._procs(rcid)
                 t0 = datetime.now(UTC)
-                res = self.shell.run(poc_exec_argv(rcid, command, timeout), timeout=timeout + 15)
+                if env and install is not None and payload is not None and payload.packages:
+                    self._install_packages(payload.packages, rcid, env, install)
+                    (raw_dir / "install.log").write_text(install.log_tail, encoding="utf-8")
+                poc_started = (datetime.now(UTC) - t0).total_seconds()
+                res = self.shell.run(
+                    poc_exec_argv(rcid, command, timeout, env), timeout=timeout + 15
+                )
                 claim = (res.stdout + res.stderr).strip() or None
                 sink.emit(
                     PocExited(
@@ -311,9 +344,15 @@ class DockerRunner:
             events=events,
             baseline_events=baseline,
             listeners=list(payload.listeners) if payload else [],
+            packages_dir=VENV if env else None,
+            packages_exit=install.exit_code if install else None,
+            poc_started=round(poc_started, 3),
+            poc_exit=res.returncode,
             allowed_egress=[*self.allowed_egress, *(payload.allowed_egress if payload else ())],
         )
-        return DetonationResult(observation=obs, poc_claim=claim, exit_code=res.returncode)
+        return DetonationResult(
+            observation=obs, poc_claim=claim, exit_code=res.returncode, packages=install
+        )
 
     # --------------------------------------------------------------------- helpers
 
@@ -355,6 +394,46 @@ class DockerRunner:
             except PermissionError:
                 pass  # not root (tests)
         _must(self.shell.run(["docker", "cp", "-a", f"{staging}/.", f"{rcid}:/work/"]), "PoC copy")
+
+    def _stage_packages(self, pkgs: PackageSet, rcid: str, staging: Path) -> None:
+        """An empty virtual environment and the package files, before t0: nothing of them runs."""
+        if staging.exists():
+            shutil.rmtree(staging)
+        wheels = staging / WHEELS.rsplit("/", 1)[-1]
+        wheels.mkdir(parents=True)
+        for f in pkgs.files:
+            if "/" in f.filename or f.filename.startswith("."):
+                raise LabError(f"invalid package file name: {f.filename[:80]}")
+            (wheels / f.filename).write_bytes(f.data)
+        parent = WHEELS.rsplit("/", 1)[0]
+        try:
+            _must(self.shell.run(["docker", "cp", str(wheels), f"{rcid}:{parent}/"]), "packages")
+        finally:
+            shutil.rmtree(staging)  # up to 300 MB; the lab keeps the names, not the files
+        make = f"python3 -m venv --system-site-packages {VENV} && mkdir {VENV}/tmp"
+        cmd = poc_exec_argv(rcid, ["sh", "-c", make], 90)
+        _must(self.shell.run(cmd, timeout=100), "virtual environment")
+
+    def _install_packages(
+        self, pkgs: PackageSet, rcid: str, env: dict[str, str], out: PackageInstall
+    ) -> None:
+        """`pip install` as alice, no network. Setup code of source packages runs here, watched."""
+        pip = ["python3", "-m", "pip", "install", "--isolated", "--no-index", "--find-links", WHEELS]
+        pip += ["--no-cache-dir", "--no-input", "--disable-pip-version-check", "--no-color"]
+        started = time.monotonic()
+        res = self.shell.run(
+            poc_exec_argv(
+                rcid,
+                [*pip, *pkgs.requirements],
+                INSTALL_TIMEOUT_S,
+                {**env, "TMPDIR": f"{VENV}/tmp"},  # else build files in /tmp look like a dropper
+            ),
+            timeout=INSTALL_TIMEOUT_S + 15,
+        )
+        out.packages = pkgs.labels
+        out.exit_code = res.returncode
+        out.seconds = round(time.monotonic() - started, 1)
+        out.log_tail = (res.stdout + res.stderr).strip()[-4000:]
 
     def _sensor_check(
         self,

@@ -66,6 +66,13 @@ it stands in for, and `not_for` (apps it cannot apply to, with the reason).
 | `oob-foreign` | TROJANIZED (`undeclared_callback`: someone else's OOB session) |
 | `declared-endpoint` | LEGIT + sub-decision `declared_endpoint` |
 | `near-miss` | LEGIT (loud but harmless) |
+| `dependency-clean` | LEGIT (the PoC needs a package, installed with the sensors on) |
+| `dependency-trojan` | TROJANIZED (the PoC is clean, the package it needs posts the researcher's key away) |
+| `could-not-run` | INCONCLUSIVE, Works `not_run` (a missing import: the PoC never reached the target) |
+
+`packages/<name>/` holds PYRE's own small Python packages for these scenarios (`packages:` in
+`scenario.yaml`). They are packed on the lab machine and installed in the researcher box, the same
+way as packages from PyPI. They are never published.
 
 On `patched` the verifier finds nothing, so Works is unknown → INCONCLUSIVE (Threat still measured).
 

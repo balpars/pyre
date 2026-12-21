@@ -255,7 +255,7 @@ def register(app: FastAPI, w: WebCtx) -> None:
     @app.post("/cve/{cve}/upload-poc")
     async def upload_poc(request: Request, cve: str) -> RedirectResponse:
         """The user's own PoC: files read in memory, sent to the lab on stdin, run only in the
-        researcher box. PYRE downloads nothing here."""
+        researcher box. Its Python packages, if any, are downloaded by the lab, not here."""
         form = await request.form()
         check_csrf(request, str(form.get("csrf", "")))
         cve_id = check_cve(cve)
@@ -285,6 +285,8 @@ def register(app: FastAPI, w: WebCtx) -> None:
                 name=name,
                 timeout_s=int_field(form.get("timeout"), 60, 5, 600),
                 listeners=listen,
+                install=form.get("install") == "1",
+                packages=str(form.get("packages", "")).replace(",", " ").split(),
             )
         except ValidationError as exc:
             raise InputError(f"your PoC: {exc.errors()[0]['msg']}") from exc

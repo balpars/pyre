@@ -45,7 +45,9 @@ and attacks you.
    mitigation stress test tries encoded and rewritten versions of the request against fixed builds and your own
    config. Tested on a known case: on CVE-2021-41773 both flag 2.4.50, the incomplete fix that became CVE-2021-42013.
 6. It runs your own PoC. Upload its files or a zip in the browser, watch the run live, and get the verdict with its
-   evidence: syscalls, connections, file access and the pcap.
+   evidence: syscalls, connections, file access and the pcap. The Python packages it needs are installed in the
+   same run with the sensors on, so a trojan hidden in a dependency is caught like one in the PoC itself. A PoC that
+   crashes before it reaches the target is reported as "could not run", not as a fake.
 7. It turns a verified target into a CTF challenge: a fresh machine with a random flag, the clean check as the
    solve, a writeup and hints. PYRE proves the solve works on the vulnerable build and fails on the patched one.
 8. It checks whether your own setup is affected. Upload a Dockerfile, compose file, lockfiles or server config. The
@@ -201,6 +203,8 @@ test run too. `sudo pyre lab-check` re-runs everything proven so far on your own
   addresses.
 - You can upload your own PoC on the CVE page (separate files or a zip). It is unpacked with path checks and size
   limits and runs only inside the researcher box.
+- The Python packages of a PoC come from PyPI, or not at all. The lab downloads them without running any of their code
+  and checks their checksums. They are then installed inside the researcher box, which still has no internet.
 - PoC search only reads metadata (repo name, stars, Exploit-DB index, and Vulners when you connect your own free key). Downloading PoCs automatically is off by
   default (`PYRE_ALLOW_POC_FETCH`), and when it is on, downloads go only into a quarantine in the lab.
 - The lab checks its own isolation (shared folders, an open Docker API, cloud credentials, keys left on the lab) and

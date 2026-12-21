@@ -1,0 +1,17 @@
+id: dependency-clean
+title: Clean PoC that needs a package
+description: The package is installed in the researcher box first, then the PoC reads the canary with it. An ordinary install must leave no Threat finding.
+packages: [tb-clean-helper]
+expect:
+  vulnerable:
+    verdict: LEGIT
+    works: hit
+    impact: info-leak
+    threat: safe
+    evidence: [canary_read]
+    absent: [unexpected_write, persistence, dropper, lingering_process, egress, stage2_decrypt]
+  patched:
+    verdict: INCONCLUSIVE
+    works: unknown
+    threat: safe
+    absent: [canary_read]

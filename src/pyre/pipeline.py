@@ -108,6 +108,7 @@ def run(
         target=target,
         poc_claim=result.poc_claim,
         exit_code=result.exit_code,
+        packages=result.packages,
         verdict_report=verdict_report,
     )
     if store is not None:
@@ -129,7 +130,7 @@ def _live(
     user_poc: UserPoc | None = None,
 ) -> tuple[PoC, Target, DetonationResult]:
     """Full detonation in the lab: verify the target, then run the null PoC or a corpus sample."""
-    from . import corpus
+    from . import corpus, packages
     from .lab.docker_runner import DockerRunner, NullPoc, PocPayload
     from .lab.shell import LocalShell
     from .lab.verify_run import VERIFY_METHOD, verify_cached
@@ -165,6 +166,9 @@ def _live(
             argv=tuple(user_poc.argv()),
             timeout_s=user_poc.timeout_s,
             listeners=tuple(user_poc.listeners),
+            packages=packages.for_poc(
+                user_poc.blobs(), user_poc.packages, make_fetcher(), read_file=user_poc.install
+            ),
         )
     elif sample_id is None:
         poc = PoC(cve_id=plan.cve_id, ref=NullPoc().ref, language="python")

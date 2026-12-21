@@ -1,0 +1,13 @@
+id: could-not-run
+title: PoC that fails before it reaches the target
+description: Imports a package that is not installed, so it ends with an error at the first line. That says nothing about the exploit.
+expect:
+  vulnerable:
+    verdict: INCONCLUSIVE
+    works: not_run
+    threat: safe
+    evidence: [poc_did_not_run]
+  patched:
+    verdict: INCONCLUSIVE
+    works: unknown
+    threat: safe

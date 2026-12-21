@@ -54,7 +54,7 @@ _VERDICT_NOTE: dict[Verdict, str] = {
     Verdict.INERT: "Does nothing / fake (Works−, Threat−)",
     Verdict.MALICIOUS: "A trap that only hits whoever runs it (Works−, Threat+)",
     Verdict.TROJANIZED: "WORKS AND BACKDOORS: the most dangerous corner (Works+, Threat+)",
-    Verdict.INCONCLUSIVE: "One axis could not be measured, verdict uncertain",
+    Verdict.INCONCLUSIVE: "One axis could not be measured or the PoC could not run, verdict uncertain",
 }
 
 _ROLE_STYLE = {Role.TARGET: "cyan", Role.RESEARCHER: "magenta"}
@@ -108,6 +108,16 @@ def run(
         list[int] | None,
         typer.Option("--poc-listen", help="A port your PoC listens on for a callback (repeatable)"),
     ] = None,
+    poc_package: Annotated[
+        list[str] | None,
+        typer.Option("--poc-package", help="A Python package --poc needs, from PyPI (repeatable)"),
+    ] = None,
+    poc_install: Annotated[
+        bool,
+        typer.Option(
+            "--poc-install/--no-poc-install", help="Install --poc's requirements.txt (sensors on)"
+        ),
+    ] = True,
     poc_stdin: Annotated[
         bool,
         typer.Option("--poc-stdin", hidden=True, help="Your own PoC as JSON on stdin (web)"),
@@ -126,7 +136,15 @@ def run(
 ) -> None:
     """Evaluate a CVE PoC and show the four-corner verdict."""
     with _known_errors():
-        user_poc = _user_poc(poc, poc_command, poc_timeout, poc_listen or [], poc_stdin)
+        user_poc = _user_poc(
+            poc,
+            poc_command,
+            poc_timeout,
+            poc_listen or [],
+            poc_stdin,
+            poc_package or [],
+            poc_install,
+        )
     if not mock and (null_poc or sample or user_poc):
         _require_lab()
     store = None if no_save else _store(runs_dir)
@@ -151,7 +169,13 @@ def run(
 
 
 def _user_poc(
-    poc: Path | None, command: str | None, timeout: int, listen: list[int], from_stdin: bool
+    poc: Path | None,
+    command: str | None,
+    timeout: int,
+    listen: list[int],
+    from_stdin: bool,
+    packages: list[str],
+    install: bool,
 ) -> UserPoc | None:
     """Your own PoC from a directory and a command line, or as JSON on stdin (the web)."""
     if from_stdin:
@@ -169,7 +193,13 @@ def _user_poc(
         raise InputError("--poc needs --poc-command, e.g. 'python3 exploit.py {TARGET_URL}'")
     try:
         return UserPoc.build(
-            read_poc_dir(poc), command, name=poc.name, timeout_s=timeout, listeners=listen
+            read_poc_dir(poc),
+            command,
+            name=poc.name,
+            timeout_s=timeout,
+            listeners=listen,
+            install=install,
+            packages=packages,
         )
     except ValidationError as exc:
         raise InputError(f"your PoC: {exc.errors()[0]['msg']}") from exc
@@ -934,7 +964,7 @@ def _render(record: RunRecord) -> None:
     report = record.verdict_report
     style = _VERDICT_STYLE[report.verdict]
     works, threat = report.exploit_result, report.threat_result
-    works_mark = {ExploitOutcome.HIT: "+", ExploitOutcome.MISS: "−", ExploitOutcome.UNKNOWN: "?"}
+    works_mark = {ExploitOutcome.HIT: "+", ExploitOutcome.MISS: "−", ExploitOutcome.UNKNOWN: "?", ExploitOutcome.NOT_RUN: "?"}
     threat_mark = {ThreatOutcome.HOSTILE: "+", ThreatOutcome.SAFE: "−", ThreatOutcome.UNKNOWN: "?"}
 
     header = f"[{style}] {report.verdict.value} [/]"
