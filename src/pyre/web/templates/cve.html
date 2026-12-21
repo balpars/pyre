@@ -323,7 +323,7 @@
     </section>
 
     <section class="card" id="verdict">
-      <div class="card-head"><h2>{{ ui.icon("list") }}Runs</h2><span class="hint">{{ runs|length }}</span></div>
+      <div class="card-head"><h2>{{ ui.icon("list") }}Runs <span class="hint">{{ runs|length }}</span></h2>{% if runs or samples %}<a class="btn btn-sm" href="/cve/{{ cve }}/results">PoCs side by side</a>{% endif %}</div>
       {% if runs %}
       <ul class="list">
         {% for r in runs[:8] %}

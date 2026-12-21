@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}{{ cve }} results{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow"><a href="/cve/{{ cve }}">{{ cve }}</a> / Results</div>
+    <h1>PoCs side by side</h1>
+    <div class="sub">One row per PoC, from its latest run. Works and Threat are measured separately in the same detonation.</div>
+  </div>
+  <div class="actions"><a class="btn btn-ghost" href="/cve/{{ cve }}">{{ ui.icon("back", "sm") }}{{ cve }}</a></div>
+</div>
+
+<div class="tiles">
+  {% for v in Verdict %}<div class="tile t-{{ v.value }}"><span class="n">{{ counts[v] }}</span><span class="l">{{ v.value }}</span></div>{% endfor %}
+</div>
+
+<form method="post" action="/cve/{{ cve }}/results/run" data-pick data-busy="Starting…">
+{{ ui.csrf_field(csrf) }}
+<section class="card flush mt">
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="resp results">
+      <thead><tr>{% if to_run %}<th><input type="checkbox" data-pick-all aria-label="Pick all PoCs"></th>{% endif %}<th>PoC</th><th>Works</th><th>Threat</th><th>Verdict</th><th>Because</th><th>Runs</th></tr></thead>
+      <tbody>
+      {% for r in rows %}{% set v = r.run.verdict_report if r.run else none %}
+      <tr {% if r.sample_id %}data-row{% endif %}>
+        {% if to_run %}<td>{% if r.sample_id %}<input type="checkbox" name="sample" value="{{ r.sample_id }}" aria-label="Pick {{ r.name }}">{% endif %}</td>{% endif %}
+        <td class="full"><b>{% if r.run %}<a class="link" href="/runs/{{ r.run.run_id }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</b>{% if r.title %}<div class="sub">{{ r.title }}</div>{% endif %}</td>
+        {% if v %}
+        <td><span class="outcome works o-{{ v.exploit_result.outcome.value }}">{{ v.exploit_result.outcome.value|replace("_", " ")|upper }}</span></td>
+        <td><span class="outcome o-{{ v.threat_result.outcome.value }}">{{ v.threat_result.outcome.value|upper }}</span></td>
+        <td>{{ ui.verdict_badge(v.verdict) }}</td>
+        <td class="full because">{% for axis, e in r.because %}<div><span class="axis-tag axis-{{ axis }}">{{ axis }}</span> {{ e.detail }}</div>{% endfor %}</td>
+        <td class="nowrap" title="{{ r.run.created_at|when }}">{{ r.runs }}{% if r.mixed %} <span class="chip warn" title="Its runs did not all get the same verdict">mixed</span>{% endif %}<div class="sub">{{ r.run.created_at|ago }}</div></td>
+        {% else %}
+        <td class="muted">—</td><td class="muted">—</td><td><span class="chip">not run yet</span></td><td class="full"></td><td class="muted">0</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if to_run %}
+  <div class="card-foot">
+    {% if running %}<a class="btn btn-primary" href="/jobs/{{ running.id }}"><span class="spinner"></span>Watch live</a>
+    {% else %}<button class="btn btn-primary" type="submit" {{ "disabled" if not vm_up }}>{{ ui.icon("zap", "sm") }}Detonate picked (<span data-pick-count>0</span>)</button>
+    <span class="muted">{% if vm_up %}One after the other, each on a fresh target.{% else %}Start the lab first (<a class="link" href="/lab">Lab</a>).{% endif %}</span>{% endif %}
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="card-foot">{{ ui.empty("list", "No PoC has run for this CVE yet.") }}</div>
+  {% endif %}
+</section>
+</form>
+{% endblock %}

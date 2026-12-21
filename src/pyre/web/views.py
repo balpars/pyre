@@ -15,6 +15,7 @@ from markupsafe import Markup, escape
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from ..artifacts import Event, Observation
+from ..corpus import CorpusSample
 from ..errors import InputError
 from ..lab.ctf_run import Machine
 from ..lab.doctor import DoctorReport
@@ -340,6 +341,47 @@ def sorted_evidence(report: VerdictReport) -> list[tuple[str, Evidence]]:
         ("threat", e) for e in report.threat_result.evidence
     ]
     return sorted(items, key=lambda x: SEVERITY_ORDER.get(x[1].severity or Severity.INFO, 9))
+
+
+@dataclass
+class ResultRow:
+    """One PoC in a CVE's results table: its latest run, or a sample that has not run yet."""
+
+    name: str
+    title: str = ""
+    sample_id: str | None = None  # a sample PYRE ships: can be run from the table
+    run: RunRecord | None = None
+    runs: int = 0
+    mixed: bool = False  # its runs did not all get the same verdict
+
+    @property
+    def because(self) -> list[tuple[str, Evidence]]:
+        """The heaviest evidence of each axis."""
+        if self.run is None:
+            return []
+        first: dict[str, Evidence] = {}
+        for axis, e in sorted_evidence(self.run.verdict_report):
+            first.setdefault(axis, e)
+        return [(axis, first[axis]) for axis in ("works", "threat") if axis in first]
+
+
+def result_rows(records: list[RunRecord], samples: list[CorpusSample]) -> list[ResultRow]:
+    """One row per PoC. `records`: a CVE's runs, newest first. The samples come first, in the order
+    of `samples`, then every other PoC that ran (the null PoC is not a PoC)."""
+    by_ref: dict[str, list[RunRecord]] = {}
+    for r in records:
+        if r.poc.ref != NULL_POC_REF:
+            by_ref.setdefault(r.poc.ref, []).append(r)
+
+    def row(name: str, runs: list[RunRecord], **kw: Any) -> ResultRow:
+        mixed = len({r.verdict_report.verdict for r in runs}) > 1
+        return ResultRow(name, run=runs[0] if runs else None, runs=len(runs), mixed=mixed, **kw)
+
+    rows = [row(s.id, by_ref.pop(s.ref, []), title=s.title, sample_id=s.id) for s in samples]
+    for ref, runs in by_ref.items():
+        name = runs[0].poc.name
+        rows.append(row(name or ref, runs, title=ref if name else ""))
+    return rows
 
 
 def merged_timeline(obs: Observation | None, live: list[Event]) -> list[Event]:

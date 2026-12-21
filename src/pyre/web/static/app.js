@@ -1157,6 +1157,19 @@ function followJob(box) {
     if (stick) log.scrollTop = log.scrollHeight;
   }
 
+  // A job can run several PoCs in a row: each run starts with clean stages.
+  function nextRun() {
+    if (stageIndex < 0) return;
+    stageIndex = -1;
+    detonated = false;
+    box.querySelectorAll("[data-stage]").forEach((n) => n.classList.remove("done", "active"));
+    const vb = box.querySelector("[data-verdict-box]");
+    if (vb) vb.classList.add("hide");
+    if (feed) feed.replaceChildren();
+    if (revealBox) setTimeout(revealBox.close, Math.max(0, revealUntil - Date.now()));
+    revealBox = null;
+  }
+
   function setStage(name) {
     const idx = STAGES.indexOf(name);
     if (idx < 0) return;
@@ -1198,6 +1211,7 @@ function followJob(box) {
   function handle(obj) {
     switch (obj.type) {
       case "run_started": {
+        nextRun();
         const rid = box.querySelector("[data-run-id]");
         if (rid) rid.textContent = obj.run_id;
         logLine(`run ${obj.run_id} started (${obj.mode})`, "sys");

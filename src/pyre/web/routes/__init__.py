@@ -6,9 +6,9 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from ..deps import WebCtx
-from . import ctf, cve, jobs, lab, overview, runs, targets, testbed
+from . import ctf, cve, jobs, lab, overview, results, runs, targets, testbed
 
-MODULES = (overview, cve, targets, runs, ctf, lab, testbed, jobs)
+MODULES = (overview, cve, results, targets, runs, ctf, lab, testbed, jobs)
 
 
 def register_all(app: FastAPI, w: WebCtx) -> None:
