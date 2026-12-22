@@ -21,6 +21,7 @@ from ..clean_check import CleanCheck, ToolRun
 from ..target_builder import TargetPlan
 from . import target as lab_target
 from .compose import Variant
+from .network import NO_CORE_DUMPS
 from .shell import Shell
 from .target import TargetHandle
 
@@ -30,7 +31,10 @@ NASL_IMAGE = "registry.community.greenbone.net/community/openvas-scanner:stable"
 REDIS_IMAGE = "redis:7.4-alpine"
 NASL_REDIS = "pyre-nasl-redis"  # container and volume: openvas-nasl keeps its KB in Redis
 VARIANTS: tuple[Variant, ...] = ("vulnerable", "patched", "mitigated")
-_HARDEN = ["--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "512"]
+_HARDEN = [
+    *("--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "512"),
+    *NO_CORE_DUMPS,
+]
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,7 @@ def _msf(path: str, h: TargetHandle) -> list[str]:
         # Ruby carries file capabilities (net_raw, net_bind_service): without them it cannot start.
         *("--cap-drop", "ALL", "--cap-add", "NET_RAW", "--cap-add", "NET_BIND_SERVICE"),
         *("--pids-limit", "512", "--platform", "linux/amd64"),
+        *NO_CORE_DUMPS,
         *("-v", f"{path}:/root/.msf4/modules/auxiliary/scanner/http/pyre_check.rb:ro"),
         *("--entrypoint", "./msfconsole", MSF_IMAGE, "-q", "-n", "-x", script),
     ]

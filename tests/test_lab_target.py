@@ -52,6 +52,7 @@ def test_stage_compose_adds_resolv_and_disables_ipv6(tmp_path: Path) -> None:
     svc = compose["services"][staged.service]
     assert f"{tmp_path / 'resolv.conf'}:/etc/resolv.conf:ro" in svc["volumes"]
     assert svc["sysctls"] == {"net.ipv6.conf.all.disable_ipv6": "1"}
+    assert svc["ulimits"] == {"core": 1}  # a crash leaves no memory dump on the lab host
     assert (path.parent / "Dockerfile").read_text().startswith("FROM vulhub/httpd:2.4.49")
 
 

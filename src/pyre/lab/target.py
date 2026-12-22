@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from ..target_builder import Canary, TargetPlan, render_compose
 from .compose import Variant, missing_files
-from .network import LabError, LabNetwork, _must, cleanup_labeled
+from .network import CORE_LIMIT, LabError, LabNetwork, _must, cleanup_labeled
 from .shell import CommandResult, Shell
 
 # The musl build is statically linked: its busybox also runs when planted in a target with no
@@ -115,9 +115,10 @@ def stage_compose(
     if missing:
         raise LabError(f"files the environment mounts were not fetched: {', '.join(missing)}")
     for svc in rw.compose["services"].values():
-        # Same rules as LabNetwork.run: DNS at the gateway, IPv6 off.
+        # Same rules as LabNetwork.run: DNS at the gateway, IPv6 off, no memory dumps on the host.
         svc.setdefault("volumes", []).append(f"{resolv}:/etc/resolv.conf:ro")
         svc["sysctls"] = {"net.ipv6.conf.all.disable_ipv6": "1"}
+        svc["ulimits"] = {**(svc.get("ulimits") or {}), "core": CORE_LIMIT}
     for name, dirs in (data or {}).items():
         rw.compose["services"][name]["volumes"] += [f"{host}:{path}" for host, path in dirs.items()]
     ctx_dir = workdir / f"target-{variant}"

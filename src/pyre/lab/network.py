@@ -23,6 +23,11 @@ from .shell import Background, CommandResult, Shell
 
 GATEWAY_IMAGE = "pyre/gateway:dev"
 _NO_IPV6 = ("--sysctl", "net.ipv6.conf.all.disable_ipv6=1")
+# A crashing container process would otherwise be written to the lab host's disk by the host's
+# own crash handler (GitLab: 700 MB each time). Not 0: only at exactly 1 does the kernel leave a
+# piped handler such as Ubuntu's apport, which runs as root, uncalled.
+CORE_LIMIT = 1
+NO_CORE_DUMPS = ("--ulimit", f"core={CORE_LIMIT}")
 
 
 class LabError(PyreError):
@@ -54,7 +59,7 @@ def cleanup_labeled(shell: Shell, label: str) -> None:
     """Removes containers and networks carrying `label` (e.g. pyre.doctor=1) (leftover cleanup)."""
     ids = shell.run(["docker", "ps", "-aq", "--filter", f"label={label}"]).stdout.split()
     if ids:
-        shell.run(["docker", "rm", "-f", *ids])
+        shell.run(["docker", "rm", "-f", "-v", *ids])
     nets = shell.run(["docker", "network", "ls", "-q", "--filter", f"label={label}"]).stdout.split()
     if nets:
         shell.run(["docker", "network", "rm", *nets])
@@ -146,6 +151,7 @@ class LabNetwork:
                     "--cap-add",
                     "NET_BIND_SERVICE",
                     *_NO_IPV6,
+                    *NO_CORE_DUMPS,
                     "-e",
                     f"PYRE_HOSTS={hosts}",
                     GATEWAY_IMAGE,
@@ -170,7 +176,7 @@ class LabNetwork:
             cap.stop()
         self._captures.clear()
         if self._containers:
-            self.shell.run(["docker", "rm", "-f", *self._containers])
+            self.shell.run(["docker", "rm", "-f", "-v", *self._containers])
             self._containers.clear()
         self.shell.run(["docker", "network", "rm", self.name])
 
@@ -202,6 +208,7 @@ class LabNetwork:
             "--network",
             self.name,
             *_NO_IPV6,
+            *NO_CORE_DUMPS,
             "-v",
             f"{self.workdir / 'resolv.conf'}:/etc/resolv.conf:ro",
         ]
